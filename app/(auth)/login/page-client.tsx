@@ -85,6 +85,11 @@ export default function Login({ googleEnabled }: { googleEnabled: boolean }) {
                   // sessionStorage not available, verification page will show email input
                 }
                 router.push("/auth/email");
+              } else if (res?.error === "AccessDenied") {
+                toast.error(
+                  "This email address can't sign in. Ask a team admin for an invitation.",
+                );
+                setClickedMethod(undefined);
               } else {
                 setEmailButtonText("Error sending email - try again?");
                 toast.error("Error sending email - try again?");
