@@ -16,6 +16,7 @@ model Team {
   permissionGroups PermissionGroup[]
   linkPresets      LinkPreset[] // Link presets for the team
   webhooks         Webhook[]
+  slackWebhooks    SlackWebhook[]
   Tag              Tag[]
   annotations      DocumentAnnotation[] // Annotations created by team members
 

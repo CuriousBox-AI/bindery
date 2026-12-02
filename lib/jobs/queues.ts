@@ -21,6 +21,7 @@ export const JOB_QUEUE: Record<JobName, QueueName> = {
   "convert-pdf": "documents",
   "process-video": "video",
   "dataroom-change-notification": "notifications",
+  "slack-notification": "notifications",
   "export-visits": "exports",
   "bulk-download": "exports",
   "dataroom-digest": "maintenance",

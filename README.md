@@ -24,8 +24,8 @@ scratch. See [LICENSE](LICENSE).
   completion rate, video watch time, devices, CSV export.
 - **Data rooms.** Folders, viewer groups, and per-link file access (which
   folders and documents a link may view or download), bulk download as zip.
-- **Teams.** Invite teammates, notifications for views and uploads,
-  outgoing webhooks.
+- **Teams.** Invite teammates, notifications for views and uploads by email
+  or in Slack channels, outgoing webhooks.
 
 ## Architecture
 
@@ -130,6 +130,27 @@ network's location. Set `GEOIP_DISABLED=true` to turn it off.
 
 IP geolocation by [DB-IP](https://db-ip.com), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Slack notifications
+
+Admins can post view notifications to Slack channels under
+**Settings → Slack**. Bindery uses Slack
+[incoming webhooks](https://api.slack.com/messaging/webhooks), so there is no
+Slack app to register with Bindery and nothing in Slack has to reach your
+server:
+
+1. At [api.slack.com/apps](https://api.slack.com/apps?new_app=1), choose
+   **Create New App → From scratch** and pick your workspace.
+2. Open **Incoming Webhooks**, turn it on, then **Add New Webhook to
+   Workspace** and choose a channel.
+3. Paste the `https://hooks.slack.com/services/…` URL into Bindery and pick
+   which events to post. Bindery sends a test message right away.
+
+Add one webhook per channel. Messages are sent by the worker with retries; a
+webhook that Slack rejects (deleted channel, uninstalled app) shows the error
+in settings. Email notifications are unaffected: each member turns those on
+or off under **Settings → Notifications**, so a team can use Slack instead of
+email, or both.
 
 ## License
 

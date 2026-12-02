@@ -47,6 +47,11 @@ export function SettingsHeader() {
             segment: "notifications",
           },
           {
+            label: "Slack",
+            href: `/settings/slack`,
+            segment: "slack",
+          },
+          {
             label: "Webhooks",
             href: `/settings/webhooks`,
             segment: "webhooks",

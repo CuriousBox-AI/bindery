@@ -1,0 +1,22 @@
+// A Slack "incoming webhook" the team posts notifications to. Each webhook
+// URL is bound to one Slack channel, so a team adds one row per channel.
+model SlackWebhook {
+  id      String   @id @default(cuid())
+  teamId  String
+  team    Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name    String // shown in Bindery, e.g. "#deal-room"
+  url     String // secret: never returned to the browser in full
+  events  String[] // TeamNotificationType values sent to this channel
+  enabled Boolean  @default(true)
+
+  // Delivery status, shown in settings.
+  lastSuccessAt DateTime?
+  lastErrorAt   DateTime?
+  lastError     String?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([teamId])
+}

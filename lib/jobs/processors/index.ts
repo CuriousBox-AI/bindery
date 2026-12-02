@@ -10,6 +10,7 @@ import {
   runPruneAnalytics,
 } from "./maintenance";
 import { processVideo } from "./process-video";
+import { sendSlackNotification } from "./slack-notification";
 
 type Processor<N extends JobName> = (
   data: JobPayloads[N],
@@ -21,6 +22,7 @@ export const processors: { [N in JobName]: Processor<N> } = {
   "convert-pdf": convertPdf,
   "process-video": processVideo,
   "dataroom-change-notification": sendDataroomChangeNotification,
+  "slack-notification": sendSlackNotification,
   "export-visits": exportVisits,
   "bulk-download": bulkDownload,
   "dataroom-digest": runDataroomDigest,

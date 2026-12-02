@@ -3,6 +3,8 @@ import { sendViewedDocumentEmail } from "@/lib/emails/send-viewed-document";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
 import type { NotificationRecipient } from "@/lib/notifications/resolve-recipients";
 import prisma from "@/lib/prisma";
+import { buildViewMessage } from "@/lib/slack/messages";
+import { notifySlack } from "@/lib/slack/notify";
 import { log } from "@/lib/utils";
 import type { TeamNotificationType } from "@/lib/zod/schemas/notifications";
 
@@ -14,8 +16,9 @@ type LocationData = {
 };
 
 /**
- * Email the team that a document or dataroom was viewed. Runs in-process
- * after a view is recorded; failures are logged, never thrown.
+ * Tell the team that a document or dataroom was viewed: by email (per each
+ * member's preferences) and in any Slack channels subscribed to the event.
+ * Runs in-process after a view is recorded; failures are logged, never thrown.
  */
 export async function sendViewNotification({
   viewId,
@@ -74,6 +77,23 @@ export async function sendViewNotification({
       ]
         .filter(Boolean)
         .join(", ") || undefined;
+
+    const isDocument = view.viewType === "DOCUMENT_VIEW";
+    const item = isDocument ? view.document : view.dataroom;
+    if (item) {
+      await notifySlack({
+        teamId,
+        event: notificationType as "DOCUMENT_VIEW" | "DATAROOM_VIEW",
+        message: buildViewMessage({
+          kind: isDocument ? "document" : "dataroom",
+          itemId: item.id,
+          itemName: item.name,
+          viewerEmail: view.viewerEmail,
+          linkName,
+          locationString,
+        }),
+      });
+    }
 
     const recipients = await dispatchNotification({
       teamId,

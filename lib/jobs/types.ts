@@ -2,6 +2,7 @@ import type { VideoProcessingMode } from "@/lib/video/processing-plan";
 
 import type { BulkDownloadPayload } from "./processors/bulk-download";
 import type { ExportVisitsPayload } from "./processors/export-visits";
+import type { SlackNotificationPayload } from "./processors/slack-notification";
 
 /** Payload for every job, keyed by job name. */
 export type JobPayloads = {
@@ -23,6 +24,7 @@ export type JobPayloads = {
     teamId: string;
     excludeViewerId?: string;
   };
+  "slack-notification": SlackNotificationPayload;
   "export-visits": ExportVisitsPayload;
   "bulk-download": BulkDownloadPayload;
   "dataroom-digest": { frequency: "daily" | "weekly" };

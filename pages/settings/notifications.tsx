@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   EyeIcon,
   FileUpIcon,
@@ -144,6 +146,19 @@ export default function NotificationsSettings() {
           </h3>
           <p className="text-sm text-muted-foreground">
             Choose which email notifications you want to receive for this team.
+            {isAdminOrManager ? (
+              <>
+                {" "}
+                To post them to a Slack channel instead, see{" "}
+                <Link
+                  href="/settings/slack"
+                  className="text-foreground underline underline-offset-2"
+                >
+                  Slack
+                </Link>
+                .
+              </>
+            ) : null}
           </p>
         </div>
 
