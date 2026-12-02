@@ -16,7 +16,7 @@ export const STAGGER_CHILD_VARIANTS = {
 
 /** Public source of the running version (AGPL §13). Set at build time. */
 export const SOURCE_CODE_URL =
-  process.env.NEXT_PUBLIC_SOURCE_CODE_URL || "https://github.com/bindery-app/bindery";
+  process.env.NEXT_PUBLIC_SOURCE_CODE_URL || "https://github.com/CuriousBox-AI/bindery";
 
 export const BINDERY_HEADERS = {
   headers: {
