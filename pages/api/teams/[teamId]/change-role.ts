@@ -47,24 +47,35 @@ export default async function handle(
       }
 
       // Only ADMINs can change roles
-      if (role === "ADMIN" && userTeam.role !== "ADMIN") {
+      if (userTeam.role !== "ADMIN") {
         return res.status(403).json("Only admins can change user roles");
       }
 
-      // Managing the dataroom-scoped role (and its room assignments) is an
-      // ADMIN/MANAGER-only operation.
-      if (
-        role === "DATAROOM_MEMBER" &&
-        userTeam.role !== "ADMIN" &&
-        userTeam.role !== "MANAGER"
-      ) {
-        return res
-          .status(403)
-          .json("Only admins and managers can manage data room members");
+      const allowedRoles = ["MEMBER", "MANAGER", "ADMIN", "DATAROOM_MEMBER"];
+      if (!allowedRoles.includes(role)) {
+        return res.status(400).json("Invalid role");
       }
 
-      if (userTeam?.role === "ADMIN" && userTeam.userId === userToBeChanged) {
+      if (userTeam.userId === userToBeChanged) {
         return res.status(401).json("You can't change the Admin");
+      }
+
+      const targetUserTeam = await prisma.userTeam.findUnique({
+        where: { userId_teamId: { userId: userToBeChanged, teamId } },
+        select: { role: true },
+      });
+      if (!targetUserTeam) {
+        return res.status(404).json("User not found in team");
+      }
+
+      // Never demote the last remaining admin of the team.
+      if (targetUserTeam.role === "ADMIN" && role !== "ADMIN") {
+        const adminCount = await prisma.userTeam.count({
+          where: { teamId, role: "ADMIN" },
+        });
+        if (adminCount <= 1) {
+          return res.status(400).json("A team must have at least one admin");
+        }
       }
 
       const dataroomIds =

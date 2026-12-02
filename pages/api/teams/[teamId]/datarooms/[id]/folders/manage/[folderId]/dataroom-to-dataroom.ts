@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import { safeSlugify } from "@/lib/utils";
 import prisma from "@/lib/prisma";
@@ -101,6 +102,28 @@ export default async function handle(
     };
     const { dataroomId } = req.body as { dataroomId: string };
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId: roomId,
+        res,
+      })
+    ) {
+      return;
+    }
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       const team = await prisma.team.findUnique({

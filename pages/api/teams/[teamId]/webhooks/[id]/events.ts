@@ -32,6 +32,11 @@ export default async function handler(
     return res.status(403).json({ error: "Forbidden" });
   }
 
+  // Webhooks (incl. signing secrets and delivery logs) are admin/manager-only.
+  if (userTeam.role !== "ADMIN" && userTeam.role !== "MANAGER") {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
   if (req.method === "GET") {
     try {
       const { pId } = await prisma.webhook.findUniqueOrThrow({

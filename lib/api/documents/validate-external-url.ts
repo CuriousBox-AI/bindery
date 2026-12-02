@@ -1,5 +1,8 @@
 import { DocumentError } from "@/lib/errorHandler";
-import { validateUrlSecurity } from "@/lib/zod/url-validation";
+import {
+  isTeamStoragePath,
+  validateUrlSecurity,
+} from "@/lib/zod/url-validation";
 
 /**
  * Validates the external URL backing a `link` document: it must be a
@@ -10,12 +13,20 @@ import { validateUrlSecurity } from "@/lib/zod/url-validation";
 export async function validateExternalDocumentUrl({
   type,
   key,
+  teamId,
 }: {
   type: string;
   key: string;
   teamId: string;
 }): Promise<void> {
-  if (type !== "link") return;
+  if (type !== "link") {
+    // Uploaded files are stored under `<teamId>/...`; refuse keys pointing at
+    // another team's objects.
+    if (!isTeamStoragePath(key, teamId)) {
+      throw new DocumentError("Invalid file path for this team.");
+    }
+    return;
+  }
 
   let parsed: URL;
   try {

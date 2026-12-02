@@ -158,7 +158,7 @@ function getIpv4MappedBytes(ipv6Bytes: number[]): number[] | null {
   return isMapped ? ipv6Bytes.slice(12, 16) : null;
 }
 
-function isPrivateOrReservedIpAddress(address: string): boolean {
+export function isPrivateOrReservedIpAddress(address: string): boolean {
   const normalized = normalizeHostnameForSSRF(address);
 
   const ipv4Bytes = parseIpv4Bytes(normalized);

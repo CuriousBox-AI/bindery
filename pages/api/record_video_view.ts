@@ -6,6 +6,7 @@ import { EU_COUNTRY_CODES, VIDEO_EVENT_TYPES } from "@/lib/constants";
 import { newId } from "@/lib/id-helper";
 import { recordVideoView } from "@/lib/analytics-store";
 import { Geo } from "@/lib/types";
+import { validateTrackingRequest } from "@/lib/tracking/validate-tracking-view";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
 import { getGeoData } from "@/lib/utils/geo";
 import { getIpAddress } from "@/lib/utils/ip";
@@ -74,7 +75,6 @@ export default async function handler(
     linkId,
     documentId,
     viewId,
-    dataroomId,
     versionNumber,
     startTime,
     endTime,
@@ -101,13 +101,23 @@ export default async function handler(
     eventType: string;
   };
 
+  const tracking = await validateTrackingRequest(req, {
+    viewId,
+    linkId,
+    documentId,
+  });
+  if (!tracking.ok) {
+    return res.status(tracking.status).json({ error: tracking.message });
+  }
+
   const videoViewObject = {
     timestamp: timestamp,
     id: videoViewId,
     link_id: linkId,
     document_id: documentId,
     view_id: viewId,
-    dataroom_id: dataroomId || null,
+    // derived from the view, not the client
+    dataroom_id: tracking.view.dataroomId,
     version_number: versionNumber || 1,
     event_type: eventType,
     start_time: startTime,

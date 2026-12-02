@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import prisma from "@/lib/prisma";
+import { isValidSecret } from "@/lib/security/secret";
 
 export default async function handler(
   req: NextApiRequest,
@@ -11,7 +12,7 @@ export default async function handler(
   }
 
   // Check for secret to confirm this is a valid request
-  if (req.query.secret !== process.env.REVALIDATE_TOKEN) {
+  if (!isValidSecret(req.query.secret, process.env.REVALIDATE_TOKEN)) {
     return res.status(401).json({ message: "Invalid token" });
   }
 

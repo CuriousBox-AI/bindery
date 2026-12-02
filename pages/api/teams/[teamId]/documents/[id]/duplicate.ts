@@ -4,6 +4,7 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { DocumentVersion } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import { copyFileServer } from "@/lib/files/copy-file-server";
 import prisma from "@/lib/prisma";
@@ -23,6 +24,18 @@ export default async function handle(
     const { teamId, id: docId } = req.query as { teamId: string; id: string };
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDocumentMemberScope({
+        userId,
+        teamId,
+        documentId: docId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       const team = await prisma.team.findUnique({

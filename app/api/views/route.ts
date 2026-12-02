@@ -27,6 +27,11 @@ import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
+import {
+  isOtpAttemptLimitReached,
+  recordFailedOtpAttempt,
+  resetOtpAttempts,
+} from "@/lib/security";
 import { parseSheet } from "@/lib/sheet";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
@@ -53,7 +58,6 @@ export async function POST(request: NextRequest) {
       userId,
       documentVersionId,
       documentName,
-      hasPages,
       ownerId,
       startPage,
       ...data
@@ -62,7 +66,6 @@ export async function POST(request: NextRequest) {
       userId: string | null;
       documentVersionId: string;
       documentName: string;
-      hasPages: boolean;
       ownerId: string;
       startPage?: number;
     };
@@ -109,6 +112,7 @@ export async function POST(request: NextRequest) {
         enableNotification: true,
         emailAuthenticated: true,
         password: true,
+        allowDownload: true,
         isArchived: true,
         deletedAt: true,
         expiresAt: true,
@@ -192,7 +196,13 @@ export async function POST(request: NextRequest) {
 
     const requestedVersion = await prisma.documentVersion.findUnique({
       where: { id: documentVersionId },
-      select: { documentId: true },
+      select: {
+        documentId: true,
+        isPrimary: true,
+        hasPages: true,
+        type: true,
+        document: { select: { downloadOnly: true } },
+      },
     });
 
     if (!requestedVersion) {
@@ -239,6 +249,34 @@ export async function POST(request: NextRequest) {
         isPreview = true;
         isEmailVerified = true;
       }
+    }
+
+    // Visitors may only view the primary version; team members previewing
+    // the link may request any version of the linked document.
+    if (!requestedVersion.isPrimary && !isTeamMember) {
+      return NextResponse.json(
+        { message: "Unauthorized access." },
+        { status: 403 },
+      );
+    }
+
+    // Decide from the stored version, never from the client, whether pages
+    // exist. A PDF without pages is still processing: only hand out the
+    // original file when this viewer may download it unwatermarked.
+    const hasPages = requestedVersion.hasPages;
+    if (
+      !hasPages &&
+      requestedVersion.type === "pdf" &&
+      !isTeamMember &&
+      !(
+        (link.allowDownload || requestedVersion.document.downloadOnly) &&
+        !link.enableWatermark
+      )
+    ) {
+      return NextResponse.json(
+        { message: "Document is still processing, try again shortly." },
+        { status: 409 },
+      );
     }
 
     let effectiveEmail = normalizeSignerEmail(email);
@@ -391,6 +429,8 @@ export async function POST(request: NextRequest) {
           },
         });
 
+        await resetOtpAttempts(linkId, effectiveEmail ?? "");
+
         const otpCode = generateOTP();
         const expiresAt = new Date();
         expiresAt.setMinutes(expiresAt.getMinutes() + 10); // token expires at 10 minutes
@@ -428,6 +468,21 @@ export async function POST(request: NextRequest) {
           );
         }
 
+        // Per-identifier attempt limit: after too many wrong guesses the
+        // stored code is discarded and a new one must be requested.
+        if (await isOtpAttemptLimitReached(linkId, effectiveEmail ?? "")) {
+          await prisma.verificationToken.deleteMany({
+            where: { identifier: `otp:${linkId}:${effectiveEmail}` },
+          });
+          return NextResponse.json(
+            {
+              message: "Too many attempts. Request a new code.",
+              resetVerification: true,
+            },
+            { status: 429 },
+          );
+        }
+
         // Check if the OTP code is valid
         const verification = await prisma.verificationToken.findUnique({
           where: {
@@ -437,6 +492,18 @@ export async function POST(request: NextRequest) {
         });
 
         if (!verification) {
+          if (await recordFailedOtpAttempt(linkId, effectiveEmail ?? "")) {
+            await prisma.verificationToken.deleteMany({
+              where: { identifier: `otp:${linkId}:${effectiveEmail}` },
+            });
+            return NextResponse.json(
+              {
+                message: "Too many attempts. Request a new code.",
+                resetVerification: true,
+              },
+              { status: 429 },
+            );
+          }
           return NextResponse.json(
             {
               message: "Unauthorized access. Request new access.",
@@ -468,6 +535,7 @@ export async function POST(request: NextRequest) {
             token: code,
           },
         });
+        await resetOtpAttempts(linkId, effectiveEmail ?? "");
 
         // Create a email verification token for repeat access
         const token = newId("email");
@@ -868,7 +936,7 @@ export async function POST(request: NextRequest) {
         mention: true,
       });
       return NextResponse.json(
-        { message: (error as Error).message },
+        { message: "Internal Server Error" },
         { status: 500 },
       );
     }
@@ -879,7 +947,7 @@ export async function POST(request: NextRequest) {
       mention: true,
     });
     return NextResponse.json(
-      { message: (error as Error).message },
+      { message: "Internal Server Error" },
       { status: 500 },
     );
   }

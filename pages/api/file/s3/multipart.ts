@@ -17,6 +17,7 @@ import {
 } from "@/lib/constants";
 import { getTeamS3ClientAndConfig } from "@/lib/files/aws-client";
 import { getPresignClient } from "@/lib/files/presign";
+import { isFreshUploadDocId } from "@/lib/files/upload-key";
 import { buildContentDisposition, safeSlugify } from "@/lib/utils";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -79,6 +80,12 @@ export default async function handler(
 
     if (!team) {
       return res.status(403).end("Unauthorized to access this team");
+    }
+
+    // The key is `<teamId>/<docId>/...`; never sign an upload into a folder
+    // that already backs a document, or the caller could overwrite its file.
+    if (!(await isFreshUploadDocId(team.id, docId))) {
+      return res.status(400).json({ error: "Invalid document id" });
     }
 
     if (action === "initiate" || action === "get-part-urls") {

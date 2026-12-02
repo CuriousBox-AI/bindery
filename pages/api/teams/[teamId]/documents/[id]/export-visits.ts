@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { jobStore } from "@/lib/redis-job-store";
 import { enqueue } from "@/lib/jobs";
@@ -23,6 +24,18 @@ export default async function handler(
       id: string;
     };
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDocumentMemberScope({
+        userId,
+        teamId,
+        documentId: docId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team access
@@ -75,6 +88,18 @@ export default async function handler(
   const { teamId, id: docId } = req.query as { teamId: string; id: string };
 
   const userId = (session.user as CustomUser).id;
+
+  // Dataroom-scoped members are limited to their assigned rooms.
+  if (
+    await enforceDocumentMemberScope({
+      userId,
+      teamId,
+      documentId: docId,
+      res,
+    })
+  ) {
+    return;
+  }
 
   try {
     // Fetching Team based on team.id

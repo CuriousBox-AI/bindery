@@ -15,6 +15,7 @@ import {
   extractVisibleItemIds,
   type AncestorUpsertRow,
 } from "@/lib/dataroom/permissions-sql";
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -55,6 +56,18 @@ export default async function handle(
     };
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       const teamAccess = await prisma.userTeam.findUnique({
@@ -168,6 +181,18 @@ export default async function handle(
     const { permissions, linkId } = req.body;
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team membership

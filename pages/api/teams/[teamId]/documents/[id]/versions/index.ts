@@ -9,7 +9,10 @@ import prisma from "@/lib/prisma";
 import { enqueueDocumentProcessing } from "@/lib/jobs/documents";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
-import { documentUploadSchema } from "@/lib/zod/url-validation";
+import {
+  documentUploadSchema,
+  isTeamStoragePath,
+} from "@/lib/zod/url-validation";
 
 export default async function handle(
   req: NextApiRequest,
@@ -52,6 +55,11 @@ export default async function handle(
 
     const { url, type, numPages, storageType, contentType, fileSize } =
       validationResult.data;
+
+    // Uploaded files must live under this team's storage prefix.
+    if (type !== "link" && !isTeamStoragePath(url, teamId)) {
+      return res.status(400).json({ error: "Invalid file path" });
+    }
 
     try {
       const team = await prisma.team.findUnique({

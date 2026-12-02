@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth/next";
 
 import { newId } from "@/lib/id-helper";
 import prisma from "@/lib/prisma";
+import { isPublicOutboundUrl } from "@/lib/security/ssrf";
 import { CustomUser } from "@/lib/types";
 import { createWebhookSchema } from "@/lib/zod/schemas/webhooks";
 
@@ -33,6 +34,11 @@ export default async function handle(
     return res.status(404).json({ error: "Team not found" });
   }
 
+  // Webhooks (incl. signing secrets and delivery logs) are admin/manager-only.
+  if (userTeam.role !== "ADMIN" && userTeam.role !== "MANAGER") {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
   if (req.method === "GET") {
     // GET /api/teams/:teamId/webhooks
     try {
@@ -50,9 +56,19 @@ export default async function handle(
   } else if (req.method === "POST") {
     // POST /api/teams/:teamId/webhooks
     try {
-      const { name, url, secret, triggers } = createWebhookSchema.parse(
-        req.body,
-      );
+      const parsed = createWebhookSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? "Invalid webhook",
+        });
+      }
+      const { name, url, secret, triggers } = parsed.data;
+
+      if (!(await isPublicOutboundUrl(url))) {
+        return res
+          .status(400)
+          .json({ error: "Webhook URL must point to a public host" });
+      }
 
       const webhookId = newId("webhook");
 

@@ -13,6 +13,7 @@ import {
   type AncestorUpsertRow,
   type PermissionUpsertRow,
 } from "@/lib/dataroom/permissions-sql";
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
@@ -49,6 +50,18 @@ export default async function handler(
     id: string;
     groupId: string;
   };
+
+  // Dataroom-scoped members are limited to their assigned rooms.
+  if (
+    await enforceDataroomMemberScope({
+      userId,
+      teamId,
+      dataroomId,
+      res,
+    })
+  ) {
+    return;
+  }
 
   try {
     const { permissions } = req.body as {

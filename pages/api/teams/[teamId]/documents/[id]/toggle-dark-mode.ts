@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser } from "@/lib/types";
@@ -25,6 +26,18 @@ export default async function handle(
     teamId: string;
     id: string;
   };
+
+  // Dataroom-scoped members are limited to their assigned rooms.
+  if (
+    await enforceDocumentMemberScope({
+      userId,
+      teamId,
+      documentId,
+      res,
+    })
+  ) {
+    return;
+  }
   const { darkMode } = req.body as { darkMode: boolean };
 
   try {

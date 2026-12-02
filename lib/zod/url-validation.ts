@@ -62,6 +62,13 @@ export const validateUrlSecurity = (url: string): boolean => {
 const STORAGE_PATH_PATTERN =
   /^[a-zA-Z0-9_-]+\/doc_[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/;
 
+/** Whether `path` is a storage key inside `teamId`'s own prefix. */
+export const isTeamStoragePath = (path: string, teamId: string): boolean =>
+  !!teamId &&
+  STORAGE_PATH_PATTERN.test(path) &&
+  path.startsWith(`${teamId}/`) &&
+  validatePathSecurity(path);
+
 // File path validation schema
 export const filePathSchema = z
   .string()

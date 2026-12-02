@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { presignGetUrl } from "@/lib/files/presign";
 import { log } from "@/lib/utils";
+import { isValidSecret } from "@/lib/security/secret";
 
 export default async function handler(
   req: NextApiRequest,
@@ -30,7 +31,7 @@ export default async function handler(
     });
     return res.status(500).json({ message: "Server configuration error" });
   }
-  if (token !== process.env.INTERNAL_API_KEY) {
+  if (!isValidSecret(token, process.env.INTERNAL_API_KEY)) {
     return res.status(401).json({ message: "Unauthorized" });
   }
 

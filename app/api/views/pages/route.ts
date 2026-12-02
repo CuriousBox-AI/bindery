@@ -158,6 +158,9 @@ export async function POST(request: NextRequest) {
           linkId: true,
           viewedAt: true,
           viewerId: true,
+          link: {
+            select: { isArchived: true, deletedAt: true, expiresAt: true },
+          },
         },
       }),
       prisma.documentVersion.findUnique({
@@ -176,6 +179,19 @@ export async function POST(request: NextRequest) {
     if (!view) {
       return NextResponse.json(
         { message: "View not found." },
+        { status: 404 },
+      );
+    }
+
+    // The link may have been archived, deleted or expired since the view
+    // was created; stop signing pages for it.
+    if (
+      view.link.isArchived ||
+      view.link.deletedAt ||
+      (view.link.expiresAt && view.link.expiresAt < new Date())
+    ) {
+      return NextResponse.json(
+        { message: "Link is no longer available." },
         { status: 404 },
       );
     }
@@ -231,7 +247,7 @@ export async function POST(request: NextRequest) {
       type: "error",
     });
     return NextResponse.json(
-      { message: (error as Error).message },
+      { message: "Internal Server Error" },
       { status: 500 },
     );
   }

@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { LinkType } from "@prisma/client";
+import { ItemType, LinkType } from "@prisma/client";
 
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
@@ -37,6 +37,7 @@ export default async function handle(
           id: true,
           dataroomId: true,
           dataroomViewId: true,
+          groupId: true,
           viewedAt: true,
           viewerEmail: true,
           link: {
@@ -50,6 +51,7 @@ export default async function handle(
               enableWatermark: true,
               watermarkConfig: true,
               name: true,
+              permissionGroupId: true,
             },
           },
           document: {
@@ -98,6 +100,46 @@ export default async function handle(
 
         if (view.link.emailAuthenticated && !session.verified) {
           return res.status(403).json({ error: "Error downloading" });
+        }
+
+        // Enforce the per-document canDownload permission of the viewer's
+        // group (ViewerGroup) or the link's PermissionGroup.
+        const effectiveGroupId = view.groupId || view.link.permissionGroupId;
+        if (effectiveGroupId) {
+          const dataroomDocument = await prisma.dataroomDocument.findFirst({
+            where: {
+              dataroomId: view.dataroomId ?? "",
+              documentId: view.document?.id ?? "",
+            },
+            select: { id: true },
+          });
+          if (!dataroomDocument) {
+            return res.status(403).json({ error: "Error downloading" });
+          }
+
+          const permission = view.groupId
+            ? await prisma.viewerGroupAccessControls.findFirst({
+                where: {
+                  groupId: view.groupId,
+                  itemId: dataroomDocument.id,
+                  itemType: ItemType.DATAROOM_DOCUMENT,
+                  canDownload: true,
+                },
+                select: { id: true },
+              })
+            : await prisma.permissionGroupAccessControls.findFirst({
+                where: {
+                  groupId: view.link.permissionGroupId!,
+                  itemId: dataroomDocument.id,
+                  itemType: ItemType.DATAROOM_DOCUMENT,
+                  canDownload: true,
+                },
+                select: { id: true },
+              });
+
+          if (!permission) {
+            return res.status(403).json({ error: "Error downloading" });
+          }
         }
       } else if (view.link.linkType === LinkType.DOCUMENT_LINK) {
         const session = await verifyLinkSessionInPagesRouter(req, linkId);

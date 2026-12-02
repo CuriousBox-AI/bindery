@@ -32,10 +32,25 @@ export default async function handler(
 
   const view = await prisma.view.findUnique({
     where: { id: session.viewId },
-    select: { viewerEmail: true },
+    select: {
+      viewerEmail: true,
+      link: {
+        select: { isArchived: true, deletedAt: true, expiresAt: true },
+      },
+    },
   });
   if (!view?.viewerEmail) {
     return res.status(403).json({ error: "Viewer email not found" });
+  }
+
+  // Do not serve archives for links that were archived, deleted or expired
+  // after the download job was created.
+  if (
+    view.link.isArchived ||
+    view.link.deletedAt ||
+    (view.link.expiresAt && view.link.expiresAt < new Date())
+  ) {
+    return res.status(403).json({ error: "Link is no longer available" });
   }
 
   const job = await downloadJobStore.getJob(jobId);

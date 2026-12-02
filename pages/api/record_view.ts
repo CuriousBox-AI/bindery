@@ -5,6 +5,7 @@ import { z } from "zod";
 import { newId } from "@/lib/id-helper";
 import { publishPageView } from "@/lib/analytics-store";
 import { Geo } from "@/lib/types";
+import { validateTrackingRequest } from "@/lib/tracking/validate-tracking-view";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
 import { getGeoData } from "@/lib/utils/geo";
 import { userAgentFromString } from "@/lib/utils/user-agent";
@@ -59,7 +60,6 @@ export default async function handle(
     linkId,
     documentId,
     viewId,
-    dataroomId,
     duration,
     pageNumber,
     versionNumber,
@@ -73,6 +73,15 @@ export default async function handle(
     versionNumber: number;
   };
 
+  const tracking = await validateTrackingRequest(req, {
+    viewId,
+    linkId,
+    documentId,
+  });
+  if (!tracking.ok) {
+    return res.status(tracking.status).json({ error: tracking.message });
+  }
+
   const time = Date.now(); // in milliseconds
 
   const pageViewId = newId("view");
@@ -82,7 +91,8 @@ export default async function handle(
     linkId,
     documentId,
     viewId,
-    dataroomId: dataroomId || null,
+    // derived from the view, not the client
+    dataroomId: tracking.view.dataroomId,
     versionNumber: versionNumber || 1,
     time,
     duration,
@@ -125,6 +135,6 @@ export default async function handle(
       type: "error",
       mention: true,
     });
-    res.status(500).json({ message: (error as Error).message });
+    res.status(500).json({ message: "Internal Server Error" });
   }
 }

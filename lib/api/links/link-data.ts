@@ -600,10 +600,35 @@ async function processLinkData(
     status: "ok",
     linkType,
     // Serialize to convert Date objects to strings (required for Next.js getStaticProps)
-    link: JSON.parse(JSON.stringify(returnLink)),
+    link: stripVersionStorageKeys(JSON.parse(JSON.stringify(returnLink))),
     publicMeta,
     ...(linkType === "DATAROOM_LINK" && { dataroomIndexEnabledForViewer: true }),
   };
+}
+
+/**
+ * Remove raw storage keys (`file`, `originalFile`) from every document
+ * version in the public link payload. These props are served before any
+ * access checks (e.g. via /_next/data), and viewers receive signed file URLs
+ * from the views APIs after authentication instead.
+ */
+function stripVersionStorageKeys(link: any) {
+  const strip = (document: any) => {
+    if (!Array.isArray(document?.versions)) return;
+    document.versions = document.versions.map(
+      ({ file: _file, originalFile: _originalFile, ...version }: any) =>
+        version,
+    );
+  };
+
+  strip(link?.document);
+  strip(link?.dataroomDocument?.document);
+  if (Array.isArray(link?.dataroom?.documents)) {
+    for (const dataroomDocument of link.dataroom.documents) {
+      strip(dataroomDocument?.document);
+    }
+  }
+  return link;
 }
 
 /**

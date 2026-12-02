@@ -26,6 +26,11 @@ import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
+import {
+  isOtpAttemptLimitReached,
+  recordFailedOtpAttempt,
+  resetOtpAttempts,
+} from "@/lib/security";
 import { parseSheet } from "@/lib/sheet";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
@@ -57,7 +62,6 @@ export async function POST(request: NextRequest) {
       userId,
       documentVersionId,
       documentName,
-      hasPages,
       ownerId,
       linkType,
       dataroomViewId,
@@ -72,7 +76,6 @@ export async function POST(request: NextRequest) {
       userId: string | null;
       documentVersionId: string | undefined;
       documentName: string | undefined;
-      hasPages: boolean | undefined;
       ownerId: string | null;
       linkType: string;
       dataroomViewId?: string;
@@ -466,6 +469,8 @@ export async function POST(request: NextRequest) {
           },
         });
 
+        await resetOtpAttempts(linkId, effectiveEmail ?? "");
+
         const otpCode = generateOTP();
         const expiresAt = new Date();
         expiresAt.setMinutes(expiresAt.getMinutes() + 10); // token expires at 10 minutes
@@ -502,6 +507,21 @@ export async function POST(request: NextRequest) {
           );
         }
 
+        // Per-identifier attempt limit: after too many wrong guesses the
+        // stored code is discarded and a new one must be requested.
+        if (await isOtpAttemptLimitReached(linkId, effectiveEmail ?? "")) {
+          await prisma.verificationToken.deleteMany({
+            where: { identifier: `otp:${linkId}:${effectiveEmail}` },
+          });
+          return NextResponse.json(
+            {
+              message: "Too many attempts. Request a new code.",
+              resetVerification: true,
+            },
+            { status: 429 },
+          );
+        }
+
         // Check if the OTP code is valid
         const verification = await prisma.verificationToken.findUnique({
           where: {
@@ -511,6 +531,18 @@ export async function POST(request: NextRequest) {
         });
 
         if (!verification) {
+          if (await recordFailedOtpAttempt(linkId, effectiveEmail ?? "")) {
+            await prisma.verificationToken.deleteMany({
+              where: { identifier: `otp:${linkId}:${effectiveEmail}` },
+            });
+            return NextResponse.json(
+              {
+                message: "Too many attempts. Request a new code.",
+                resetVerification: true,
+              },
+              { status: 429 },
+            );
+          }
           return NextResponse.json(
             {
               message: "Unauthorized access. Request new access.",
@@ -542,6 +574,7 @@ export async function POST(request: NextRequest) {
             token: code,
           },
         });
+        await resetOtpAttempts(linkId, effectiveEmail ?? "");
 
         // Create a email verification token for repeat access
         const token = newId("email");
@@ -778,6 +811,7 @@ export async function POST(request: NextRequest) {
             path: "/",
             expires: new Date(newDataroomSession?.expiresAt),
             httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
             sameSite: "strict",
           });
           response.cookies.set(flagCookieId, "true", {
@@ -795,7 +829,7 @@ export async function POST(request: NextRequest) {
           mention: true,
         });
         return NextResponse.json(
-          { message: (error as Error).message },
+          { message: "Internal Server Error" },
           { status: 500 },
         );
       }
@@ -812,13 +846,26 @@ export async function POST(request: NextRequest) {
 
       const documentVersionAccess = await prisma.documentVersion.findUnique({
         where: { id: documentVersionId },
-        select: { documentId: true },
+        select: {
+          documentId: true,
+          isPrimary: true,
+          hasPages: true,
+          type: true,
+        },
       });
 
       if (!documentVersionAccess) {
         return NextResponse.json(
           { message: "Document version not found." },
           { status: 404 },
+        );
+      }
+
+      // Visitors may only view the primary version of a document.
+      if (!documentVersionAccess.isPrimary && !isTeamMember) {
+        return NextResponse.json(
+          { message: "Unauthorized access." },
+          { status: 403 },
         );
       }
 
@@ -889,6 +936,35 @@ export async function POST(request: NextRequest) {
             { status: 403 },
           );
         }
+      }
+
+      // check if viewer can download the document based on group permissions
+      let canDownload: boolean = link.allowDownload ?? false;
+
+      if (
+        link.allowDownload &&
+        (link.audienceType === LinkAudienceType.GROUP ||
+          link.permissionGroupId) &&
+        effectiveGroupId &&
+        dataroomDocument
+      ) {
+        canDownload = dataroomDocumentPermission?.canDownload ?? false;
+      }
+
+      // Decide from the stored version, never from the client, whether pages
+      // exist. A PDF without pages is still processing: only hand out the
+      // original file when this viewer may download it unwatermarked.
+      const hasPages = documentVersionAccess.hasPages;
+      if (
+        !hasPages &&
+        documentVersionAccess.type === "pdf" &&
+        !isTeamMember &&
+        !(canDownload && !link.enableWatermark)
+      ) {
+        return NextResponse.json(
+          { message: "Document is still processing, try again shortly." },
+          { status: 409 },
+        );
       }
 
       const resolvedDocumentId = documentVersionAccess.documentId;
@@ -1064,19 +1140,6 @@ export async function POST(request: NextRequest) {
         console.timeEnd("get-file");
       }
 
-      // check if viewer can download the document based on group permissions
-      let canDownload: boolean = link.allowDownload ?? false;
-
-      if (
-        link.allowDownload &&
-        (link.audienceType === LinkAudienceType.GROUP ||
-          link.permissionGroupId) &&
-        effectiveGroupId &&
-        dataroomDocument
-      ) {
-        canDownload = dataroomDocumentPermission?.canDownload ?? false;
-      }
-
       const returnObject = {
         message: "View recorded",
         viewId: !isPreview && newView ? newView.id : undefined,
@@ -1154,6 +1217,7 @@ export async function POST(request: NextRequest) {
           path: "/",
           expires: new Date(newDataroomSession?.expiresAt),
           httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
           sameSite: "strict",
         });
         response.cookies.set(flagCookieId, "true", {
@@ -1171,7 +1235,7 @@ export async function POST(request: NextRequest) {
         mention: true,
       });
       return NextResponse.json(
-        { message: (error as Error).message },
+        { message: "Internal Server Error" },
         { status: 500 },
       );
     }

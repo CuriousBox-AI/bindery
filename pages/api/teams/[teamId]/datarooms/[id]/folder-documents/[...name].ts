@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { sortItemsByIndexAndName } from "@/lib/utils/sort-items-by-index-name";
@@ -32,6 +33,18 @@ export default async function handle(
       id: dataroomId,
       name,
     } = req.query as { teamId: string; id: string; name: string[] };
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     // Validate that name is an array of strings using shared Zod schema
     const nameValidation = folderPathSchema.safeParse(name);

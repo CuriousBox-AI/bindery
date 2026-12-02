@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { newId } from "@/lib/id-helper";
 import { recordClickEvent } from "@/lib/analytics-store";
+import { validateTrackingRequest } from "@/lib/tracking/validate-tracking-view";
 import { log } from "@/lib/utils";
 
 const bodyValidation = z.object({
@@ -36,7 +37,6 @@ export default async function handler(
     pageNumber,
     href,
     versionNumber,
-    dataroomId,
   } = req.body as {
     timestamp: string;
     sessionId: string;
@@ -48,6 +48,15 @@ export default async function handler(
     versionNumber: number;
     dataroomId: string | null;
   };
+
+  const tracking = await validateTrackingRequest(req, {
+    viewId,
+    linkId,
+    documentId,
+  });
+  if (!tracking.ok) {
+    return res.status(tracking.status).json({ error: tracking.message });
+  }
 
   const clickEventId = newId("clickEvent");
 
@@ -61,7 +70,8 @@ export default async function handler(
     page_number: pageNumber,
     href: href,
     version_number: versionNumber || 1,
-    dataroom_id: dataroomId || null,
+    // derived from the view, not the client
+    dataroom_id: tracking.view.dataroomId,
   };
 
   const result = bodyValidation.safeParse(clickEventObject);

@@ -6,6 +6,7 @@ import * as mupdf from "mupdf";
 import { putFileServer } from "@/lib/files/put-file-server";
 import prisma from "@/lib/prisma";
 import { log } from "@/lib/utils";
+import { isValidSecret } from "@/lib/security/secret";
 
 // This function can run for a maximum of 120 seconds
 export const config = {
@@ -24,7 +25,7 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
   const token = authHeader?.split(" ")[1]; // Assuming the format is "Bearer [token]"
 
   // Check if the API Key matches
-  if (token !== process.env.INTERNAL_API_KEY) {
+  if (!isValidSecret(token, process.env.INTERNAL_API_KEY)) {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }

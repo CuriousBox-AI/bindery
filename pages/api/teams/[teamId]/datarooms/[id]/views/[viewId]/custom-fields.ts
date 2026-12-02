@@ -3,6 +3,8 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
+import { isViewInTeam } from "@/lib/api/views/view-access";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -47,6 +49,16 @@ export default async function handle(
 
       if (!team) {
         return res.status(401).end("Unauthorized");
+      }
+
+      if (
+        await enforceDataroomMemberScope({ userId, teamId, dataroomId, res })
+      ) {
+        return;
+      }
+
+      if (!(await isViewInTeam({ viewId, teamId, dataroomId }))) {
+        return res.status(404).end("View not found");
       }
 
       const customFields = await prisma.customFieldResponse.findFirst({

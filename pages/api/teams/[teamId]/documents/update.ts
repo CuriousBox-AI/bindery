@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -26,6 +27,22 @@ export default async function handle(
     const { teamId } = req.query as { teamId: string };
 
     const userId = (session.user as CustomUser).id;
+
+    if (typeof documentId !== "string" || !documentId) {
+      return res.status(400).json({ error: "Invalid document id" });
+    }
+
+    // Dataroom-scoped members may only update documents in their rooms.
+    if (
+      await enforceDocumentMemberScope({
+        userId,
+        teamId,
+        documentId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       const teamAccess = await prisma.userTeam.findUnique({

@@ -12,6 +12,11 @@ import {
 import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verification";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
+import {
+  isOtpAttemptLimitReached,
+  recordFailedOtpAttempt,
+  resetOtpAttempts,
+} from "@/lib/security";
 import { generateOTP } from "@/lib/utils/generate-otp";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -98,6 +103,8 @@ export default async function handler(
 
   // Use the resolved viewId from here on
   const viewId = view.id;
+  // Download OTPs get their own attempt counter, separate from view OTPs.
+  const otpAttemptsId = `download:${linkId}`;
 
   if (!view.link?.teamId) {
     return res.status(400).json({ error: "Link has no team" });
@@ -129,6 +136,8 @@ export default async function handler(
       },
     });
 
+    await resetOtpAttempts(otpAttemptsId, email.toLowerCase());
+
     const otpCode = generateOTP();
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + 10);
@@ -156,6 +165,24 @@ export default async function handler(
     return res.status(429).json({ error: "Too many requests." });
   }
 
+  // Per-identifier attempt limit: after too many wrong guesses the stored
+  // code is discarded and a new one must be requested.
+  const tooManyAttempts = async () => {
+    await prisma.verificationToken.deleteMany({
+      where: {
+        identifier: `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`,
+      },
+    });
+    return res.status(429).json({
+      error: "Too many attempts. Request a new code.",
+      resetVerification: true,
+    });
+  };
+
+  if (await isOtpAttemptLimitReached(otpAttemptsId, email.toLowerCase())) {
+    return tooManyAttempts();
+  }
+
   const verification = await prisma.verificationToken.findUnique({
     where: {
       token: code,
@@ -164,6 +191,9 @@ export default async function handler(
   });
 
   if (!verification) {
+    if (await recordFailedOtpAttempt(otpAttemptsId, email.toLowerCase())) {
+      return tooManyAttempts();
+    }
     return res.status(401).json({
       error: "Invalid or expired code. Request a new code.",
       resetVerification: true,
@@ -183,6 +213,7 @@ export default async function handler(
   await prisma.verificationToken.delete({
     where: { token: code },
   });
+  await resetOtpAttempts(otpAttemptsId, email.toLowerCase());
 
   await prisma.view.update({
     where: { id: viewId },
@@ -214,7 +245,7 @@ export default async function handler(
     sessionToken = token;
     const maxAge = Math.floor((expiresAt - Date.now()) / 1000);
     res.setHeader("Set-Cookie", [
-      `pm_drs_${linkId}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`,
+      `pm_drs_${linkId}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
     ]);
   };
 

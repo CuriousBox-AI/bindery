@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
+import { ItemType } from "@prisma/client";
+
 import {
   getDataroomSessionByLinkIdInPagesRouter,
   verifyDataroomSessionInPagesRouter,
@@ -35,6 +37,7 @@ export default async function handle(
         id: true,
         viewedAt: true,
         viewerId: true,
+        groupId: true,
         link: {
           select: {
             id: true,
@@ -43,6 +46,7 @@ export default async function handle(
             documentId: true,
             dataroomId: true,
             deletedAt: true,
+            permissionGroupId: true,
           },
         },
       },
@@ -144,6 +148,36 @@ export default async function handle(
           },
         },
       });
+
+      // Respect the viewer's group permissions, matching what the
+      // dataroom views API allows to be opened.
+      if (dataroomDocument && (view.groupId || view.link.permissionGroupId)) {
+        const permission = view.groupId
+          ? await prisma.viewerGroupAccessControls.findUnique({
+              where: {
+                groupId_itemId: {
+                  groupId: view.groupId,
+                  itemId: dataroomDocument.id,
+                },
+                itemType: ItemType.DATAROOM_DOCUMENT,
+              },
+              select: { canView: true, canDownload: true },
+            })
+          : await prisma.permissionGroupAccessControls.findUnique({
+              where: {
+                groupId_itemId: {
+                  groupId: view.link.permissionGroupId!,
+                  itemId: dataroomDocument.id,
+                },
+                itemType: ItemType.DATAROOM_DOCUMENT,
+              },
+              select: { canView: true, canDownload: true },
+            });
+
+        if (!permission?.canView && !permission?.canDownload) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      }
 
       document = dataroomDocument?.document;
     }

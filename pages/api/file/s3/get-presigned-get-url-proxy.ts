@@ -3,6 +3,8 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { assertDocumentAccess } from "@/lib/api/rbac/entitlements";
+import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { errorhandler } from "@/lib/errorHandler";
 import { presignGetUrl } from "@/lib/files/presign";
 import prisma from "@/lib/prisma";
@@ -39,21 +41,49 @@ export default async function handler(
 
   // Check if user belongs to the team that owns the file
   try {
-    const team = await prisma.team.findUnique({
-      where: {
-        id: teamId,
-        users: {
-          some: {
-            userId: (session.user as CustomUser).id,
-          },
-        },
-      },
+    const userId = (session.user as CustomUser).id;
+    const membership = await prisma.userTeam.findUnique({
+      where: { userId_teamId: { userId, teamId } },
+      select: { role: true },
     });
 
-    if (!team) {
+    if (!membership) {
       return res
         .status(403)
         .json({ message: "Forbidden: You are not a member of this team" });
+    }
+
+    // Dataroom-scoped members may only read files of documents in their
+    // assigned rooms. Keys are `<teamId>/<docId>/...`; resolve the document
+    // that owns this upload folder and check access to it.
+    if (isDataroomScopedRole(membership.role)) {
+      const [, uploadId] = key.split("/");
+      const prefix = `${teamId}/${uploadId}/`;
+      const version = uploadId
+        ? await prisma.documentVersion.findFirst({
+            where: {
+              document: { teamId },
+              OR: [
+                { file: { startsWith: prefix } },
+                { originalFile: { startsWith: prefix } },
+              ],
+            },
+            select: { documentId: true },
+          })
+        : null;
+      const allowed =
+        !!version &&
+        (await assertDocumentAccess({
+          role: membership.role,
+          userId,
+          teamId,
+          documentId: version.documentId,
+        }));
+      if (!allowed) {
+        return res
+          .status(403)
+          .json({ message: "Forbidden: You do not have access to this file" });
+      }
     }
   } catch (error) {
     return errorhandler(error, res);

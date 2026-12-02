@@ -1,10 +1,17 @@
 import { z } from "zod";
 
+import { isAllowedOutboundUrl } from "@/lib/security/ssrf";
 import { WEBHOOK_TRIGGERS } from "@/lib/webhook/constants";
 
 export const createWebhookSchema = z.object({
   name: z.string().min(1).max(40),
-  url: z.string().url().max(190),
+  url: z
+    .string()
+    .url()
+    .max(190)
+    .refine((url) => isAllowedOutboundUrl(url), {
+      message: "Webhook URL must use HTTPS and point to a public host",
+    }),
   secret: z.string().startsWith("whsec_"),
   triggers: z.array(z.enum(WEBHOOK_TRIGGERS)),
 });

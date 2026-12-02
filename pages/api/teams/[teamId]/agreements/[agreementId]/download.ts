@@ -92,8 +92,8 @@ export default async function handle(
         const linkId = urlParts[1].split(/[/?#]/)[0]; // Get linkId, remove any query params or fragments
 
         // Fetch the link and its document
-        link = await prisma.link.findUnique({
-          where: { id: linkId },
+        link = await prisma.link.findFirst({
+          where: { id: linkId, teamId, document: { teamId } },
           include: {
             document: {
               select: {

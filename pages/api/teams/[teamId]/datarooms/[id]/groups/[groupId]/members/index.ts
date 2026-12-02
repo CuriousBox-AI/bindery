@@ -4,6 +4,7 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { mergeGroupDomains } from "@/lib/utils/email-domain";
@@ -116,6 +117,18 @@ export default async function handle(
       id: string;
       groupId: string;
     };
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     const parsed = parseMembersBody(req.body);
     if (!parsed.ok) {

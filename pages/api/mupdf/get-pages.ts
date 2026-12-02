@@ -2,6 +2,8 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import * as mupdf from "mupdf";
 
+import { isValidSecret } from "@/lib/security/secret";
+
 export default async (req: NextApiRequest, res: NextApiResponse) => {
   // check if post method
   if (req.method !== "POST") {
@@ -14,7 +16,7 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
   const token = authHeader?.split(" ")[1]; // Assuming the format is "Bearer [token]"
 
   // Check if the API Key matches
-  if (token !== process.env.INTERNAL_API_KEY) {
+  if (!isValidSecret(token, process.env.INTERNAL_API_KEY)) {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }

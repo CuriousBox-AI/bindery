@@ -3,7 +3,11 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { LinkAudienceType } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
-import { enforceLinkMemberScope } from "@/lib/api/rbac/guard";
+import {
+  enforceDataroomMemberScope,
+  enforceDocumentMemberScope,
+  enforceLinkMemberScope,
+} from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
 import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
@@ -116,6 +120,24 @@ export default async function handle(
           });
         }
       }
+
+      // Dataroom-scoped members may only point the link at a target inside
+      // their assigned rooms (same rule as link creation).
+      const targetDenied =
+        resolvedLinkType === "DOCUMENT_LINK"
+          ? await enforceDocumentMemberScope({
+              userId,
+              teamId,
+              documentId: resolvedTargetId,
+              res,
+            })
+          : await enforceDataroomMemberScope({
+              userId,
+              teamId,
+              dataroomId: resolvedTargetId,
+              res,
+            });
+      if (targetDenied) return;
 
       // ViewerGroup (groupId) and PermissionGroup (permissionGroupId) are
       // both scoped to a specific dataroom. Whenever the request carries

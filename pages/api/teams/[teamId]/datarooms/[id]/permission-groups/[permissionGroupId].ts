@@ -6,6 +6,7 @@ import cuid from "cuid";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import { revalidateLinksForPermissionGroup } from "@/lib/api/links/revalidate";
 import {
   buildBulkUpsertPermissionsSql,
@@ -65,6 +66,18 @@ export default async function handle(
     };
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team membership
@@ -131,6 +144,18 @@ export default async function handle(
     };
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team membership
@@ -217,6 +242,18 @@ export default async function handle(
     const { permissions } = req.body;
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team membership
@@ -388,6 +425,18 @@ export default async function handle(
     };
 
     const userId = (session.user as CustomUser).id;
+
+    // Dataroom-scoped members are limited to their assigned rooms.
+    if (
+      await enforceDataroomMemberScope({
+        userId,
+        teamId,
+        dataroomId,
+        res,
+      })
+    ) {
+      return;
+    }
 
     try {
       // Verify team membership

@@ -1,6 +1,7 @@
 import { Webhook } from "@prisma/client";
 
 import { recordWebhookEvent } from "@/lib/analytics-store";
+import { isPublicOutboundUrl } from "@/lib/security/ssrf";
 
 import { createWebhookSignature } from "./signature";
 import { prepareWebhookPayload } from "./transform";
@@ -56,6 +57,10 @@ const deliverWebhook = async ({
   let status = 503;
   let responseBody = "";
   try {
+    // Re-check at send time: DNS may now resolve to an internal address.
+    if (!(await isPublicOutboundUrl(webhook.url))) {
+      throw new Error("Webhook URL does not resolve to a public host");
+    }
     const response = await fetch(webhook.url, {
       method: "POST",
       headers: {
@@ -63,6 +68,7 @@ const deliverWebhook = async ({
         "X-Bindery-Signature": signature,
       },
       body: requestBody,
+      redirect: "manual",
       signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });
     status = response.status;
