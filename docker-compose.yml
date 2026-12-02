@@ -37,6 +37,8 @@ services:
     image: bindery:latest
     <<: *app-env
     command: ["./docker/start-app.sh"]
+    volumes:
+      - geoip-data:/data/geoip
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -117,6 +119,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  geoip-data:
   postgres-data:
   redis-data:
   seaweedfs-data:

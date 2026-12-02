@@ -119,6 +119,18 @@ NEXT_PRIVATE_UPLOAD_SECRET_ACCESS_KEY=<S3_SECRET_KEY>
 Without SendGrid configured, emails (including login codes) are printed to
 the app log.
 
+## Visitor location
+
+Visitor city and country come from a local copy of DB-IP's free
+[IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database,
+which the app downloads on first start and refreshes monthly. Lookups happen
+on your server; visitor IPs are never sent anywhere. Location is approximate:
+country is usually right, city is often the nearest large city or the
+network's location. Set `GEOIP_DISABLED=true` to turn it off.
+
+IP geolocation by [DB-IP](https://db-ip.com), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## License
 
 [AGPLv3](LICENSE). If you run a modified version for others, you must offer

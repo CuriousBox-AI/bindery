@@ -1,4 +1,5 @@
 import { Geo } from "../types";
+import { lookupIpLocation } from "./geoip";
 
 type HeaderBag = { [key: string]: string | string[] | undefined };
 
@@ -49,6 +50,33 @@ export function getGeoData(headers: HeaderBag): RequestGeo {
 /** Geolocation from a fetch-style Request. */
 export function getRequestGeo(request: Request): RequestGeo {
   return resolveGeo((name) => request.headers.get(name) ?? undefined);
+}
+
+/**
+ * Location from proxy/CDN headers when present, otherwise from the local
+ * IP-to-city database (see lib/utils/geoip.ts).
+ */
+async function withIpFallback(
+  geo: RequestGeo,
+  ip: string | null | undefined,
+): Promise<RequestGeo> {
+  if (geo.country) return geo;
+  const fromIp = await lookupIpLocation(ip);
+  return fromIp ? { ...geo, ...fromIp } : geo;
+}
+
+export function getGeoDataWithLookup(
+  headers: HeaderBag,
+  ip: string | null | undefined,
+): Promise<RequestGeo> {
+  return withIpFallback(getGeoData(headers), ip);
+}
+
+export function getRequestGeoWithLookup(
+  request: Request,
+  ip: string | null | undefined,
+): Promise<RequestGeo> {
+  return withIpFallback(getRequestGeo(request), ip);
 }
 
 export const LOCALHOST_IP = "127.0.0.1";

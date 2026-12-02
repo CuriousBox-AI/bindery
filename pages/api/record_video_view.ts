@@ -8,7 +8,7 @@ import { recordVideoView } from "@/lib/analytics-store";
 import { Geo } from "@/lib/types";
 import { validateTrackingRequest } from "@/lib/tracking/validate-tracking-view";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
-import { getGeoData } from "@/lib/utils/geo";
+import { getGeoDataWithLookup } from "@/lib/utils/geo";
 import { getIpAddress } from "@/lib/utils/ip";
 import { userAgentFromString } from "@/lib/utils/user-agent";
 
@@ -58,7 +58,10 @@ export default async function handler(
     return res.status(405).json({ message: "Method not allowed" });
   }
 
-  const geo: Geo = getGeoData(req.headers);
+  const geo: Geo = await getGeoDataWithLookup(
+    req.headers,
+    getIpAddress(req.headers),
+  );
   const isEuCountry = geo.country && EU_COUNTRY_CODES.includes(geo.country);
 
   // Get user agent data

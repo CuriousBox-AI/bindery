@@ -7,7 +7,7 @@ import { isBot } from "@/lib/utils/user-agent";
 import { sendLinkViewWebhook } from "../api/views/send-webhook-event";
 import { EU_COUNTRY_CODES } from "../constants";
 import { capitalize, getDomainWithoutWWW } from "../utils";
-import { getRequestGeo } from "../utils/geo";
+import { getRequestGeoWithLookup } from "../utils/geo";
 import { getRequestIp } from "../utils/ip";
 
 export async function recordLinkView({
@@ -38,7 +38,7 @@ export async function recordLinkView({
   }
 
   const ip = getRequestIp(req);
-  const geo = getRequestGeo(req);
+  const geo = await getRequestGeoWithLookup(req, ip);
   const { continent, region } = geo;
 
   const isEuCountry = geo.country && EU_COUNTRY_CODES.includes(geo.country);

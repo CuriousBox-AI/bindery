@@ -11,6 +11,17 @@ function decodeCity(city: string) {
   }
 }
 
+/** Flag emoji from a two-letter country code (no external images). */
+function countryFlag(code: string) {
+  if (!/^[A-Za-z]{2}$/.test(code)) return "";
+  return String.fromCodePoint(
+    ...code.toUpperCase().split("").map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
+  );
+}
+
+const known = (value?: string) =>
+  value && value !== "Unknown" ? value : undefined;
+
 export default function VisitorUserAgentBase({
   userAgent,
 }: {
@@ -22,21 +33,28 @@ export default function VisitorUserAgentBase({
     city?: string;
   };
 }) {
-  const { device, browser, os, country, city } = userAgent;
+  const { device, browser, os } = userAgent;
+  const country = known(userAgent.country);
+  const city = known(userAgent.city);
 
   return (
     <div>
       <div className="pb-0.5 pl-0.5 md:pb-1 md:pl-1">
-        {city && country ? (
+        {country ? (
           <div className="flex items-center">
             <div className="flex items-center gap-x-1 px-1">
-              <img
-                alt={country}
-                src={`https://flag.vercel.app/m/${country}.svg`}
-                className="h-3 w-4"
-              />
-              <span>{decodeCity(city)},</span>
-              <span>{COUNTRIES[country]}</span>
+              <span aria-hidden="true">{countryFlag(country)}</span>
+              {city ? <span>{decodeCity(city)},</span> : null}
+              <span>{COUNTRIES[country] ?? country}</span>
+              <a
+                href="https://db-ip.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="IP geolocation by DB-IP (approximate)"
+                className="text-[10px] text-muted-foreground hover:underline"
+              >
+                DB-IP
+              </a>
             </div>
           </div>
         ) : null}

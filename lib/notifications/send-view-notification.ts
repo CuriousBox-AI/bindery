@@ -63,10 +63,17 @@ export async function sendViewNotification({
 
     const linkName = view.link?.name || `Link #${view.linkId.slice(-5)}`;
 
+    // Leave location out of the email when it isn't known.
+    const known = (value?: string | null) =>
+      value && value !== "Unknown" ? value : undefined;
     const locationString =
-      locationData.country === "US"
-        ? `${locationData.city}, ${locationData.region}, ${locationData.country}`
-        : `${locationData.city}, ${locationData.country}`;
+      [
+        known(locationData.city),
+        locationData.country === "US" ? known(locationData.region) : undefined,
+        known(locationData.country),
+      ]
+        .filter(Boolean)
+        .join(", ") || undefined;
 
     const recipients = await dispatchNotification({
       teamId,
@@ -109,7 +116,7 @@ async function sendImmediateEmail({
   primaryRecipient: NotificationRecipient;
   ccRecipients: string[];
   linkName: string;
-  locationString: string;
+  locationString?: string;
 }) {
   if (view.viewType === "DOCUMENT_VIEW") {
     await sendViewedDocumentEmail({

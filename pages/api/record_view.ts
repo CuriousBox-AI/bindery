@@ -7,7 +7,8 @@ import { publishPageView } from "@/lib/analytics-store";
 import { Geo } from "@/lib/types";
 import { validateTrackingRequest } from "@/lib/tracking/validate-tracking-view";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
-import { getGeoData } from "@/lib/utils/geo";
+import { getGeoDataWithLookup } from "@/lib/utils/geo";
+import { getIpAddress } from "@/lib/utils/ip";
 import { userAgentFromString } from "@/lib/utils/user-agent";
 
 const bodyValidation = z.object({
@@ -51,7 +52,10 @@ export default async function handle(
     return;
   }
 
-  const geo: Geo = getGeoData(req.headers);
+  const geo: Geo = await getGeoDataWithLookup(
+    req.headers,
+    getIpAddress(req.headers),
+  );
 
   const referer = req.headers.referer;
   const ua = userAgentFromString(req.headers["user-agent"]);

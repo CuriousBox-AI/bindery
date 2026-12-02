@@ -78,3 +78,6 @@ plans/
 
 # local agent state
 .claude/
+
+# Local GeoIP database
+/.geoip/
