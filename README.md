@@ -66,6 +66,19 @@ Database migrations run automatically when the app starts. Data lives in
 Docker volumes (`postgres-data`, `seaweedfs-data`, `redis-data`); back up at
 least the first two.
 
+### Using your own nginx instead of Caddy
+
+If the server already runs nginx (or you prefer certbot), add this to `.env`:
+
+```sh
+COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml
+```
+
+Caddy is then not started; the app listens on `127.0.0.1:3000` and storage on
+`127.0.0.1:8333`. Copy `docker/nginx/bindery.conf` to
+`/etc/nginx/sites-available/`, replace the two domain names, enable it and run
+`sudo certbot --nginx -d APP_DOMAIN -d STORAGE_DOMAIN`.
+
 ### Updating
 
 ```sh

@@ -1,0 +1,27 @@
+# Run Bindery behind a reverse proxy on the host (e.g. nginx + certbot)
+# instead of the bundled Caddy. Enable it by adding this line to .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml
+#
+# The app and storage are published on 127.0.0.1 only; see
+# docker/nginx/bindery.conf for a matching nginx site.
+
+services:
+  app:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    extra_hosts:
+      # Reach storage through the host proxy with the public URL, so
+      # presigned URLs match what browsers use.
+      - "${STORAGE_DOMAIN}:host-gateway"
+
+  worker:
+    extra_hosts:
+      - "${STORAGE_DOMAIN}:host-gateway"
+
+  seaweedfs:
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-8333}:8333"
+
+  caddy:
+    profiles: ["caddy"]
