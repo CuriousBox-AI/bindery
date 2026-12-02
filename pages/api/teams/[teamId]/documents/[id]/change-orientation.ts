@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser } from "@/lib/types";
 
 const changeOrientationSchema = z.object({
@@ -87,7 +88,7 @@ export default async function handle(
       }
 
       await fetch(
-        `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${docId}`,
+        `${internalAppUrl()}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${docId}`,
       );
 
       return res.status(200).json({

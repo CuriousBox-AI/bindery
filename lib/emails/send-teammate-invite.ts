@@ -1,6 +1,6 @@
 import TeamInvitation from "@/components/emails/team-invitation";
 
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 export const sendTeammateInviteEmail = async ({
   senderName,
@@ -25,8 +25,6 @@ export const sendTeammateInviteEmail = async ({
         teamName,
         url,
       }),
-      test: process.env.NODE_ENV === "development",
-      system: true,
     });
   } catch (e) {
     console.error(e);

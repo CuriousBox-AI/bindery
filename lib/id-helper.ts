@@ -51,4 +51,5 @@ export const newId = new IdGenerator({
   preset: "preset",
   pending: "pending", // for pending uploads
   upload: "upload", // opaque public upload session handle
+  asset: "asset", // public image asset
 }).id;

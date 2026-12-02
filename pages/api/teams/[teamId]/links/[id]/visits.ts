@@ -2,11 +2,10 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { getServerSession } from "next-auth/next";
 
-import { LIMITS } from "@/lib/constants";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { getDocumentWithTeamAndUser } from "@/lib/team/helper";
-import { getViewPageDuration, getVideoEventsByDocument } from "@/lib/tinybird";
+import { getViewPageDuration, getVideoEventsByDocument } from "@/lib/analytics-store";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import {
@@ -66,14 +65,6 @@ export default async function handle(
                 take: 1,
                 select: { numPages: true, length: true },
               },
-              team: {
-                select: {
-                  id: true,
-                  plan: true,
-                  pauseStartsAt: true,
-                  pauseEndsAt: true,
-                },
-              },
             },
           },
         },
@@ -81,7 +72,7 @@ export default async function handle(
 
       // If link doesn't exist (deleted), return empty response
       if (!result || !result.document || result.deletedAt) {
-        return res.status(200).json({ views: [], hiddenFromPause: 0 });
+        return res.status(200).json({ views: [] });
       }
 
       const docId = result.document.id;
@@ -108,10 +99,7 @@ export default async function handle(
         result?.document?.numPages ||
         0;
 
-      const pauseStartsAt = result?.document?.team?.pauseStartsAt;
-      const pauseEndsAt = result?.document?.team?.pauseEndsAt;
-
-      const allViews = await prisma.view.findMany({
+      const views = await prisma.view.findMany({
         where: {
           linkId: id,
           teamId: teamId,
@@ -121,27 +109,6 @@ export default async function handle(
         },
       });
 
-      // Filter out views that occurred during the pause period and count hidden views
-      let hiddenFromPause = 0;
-      const views =
-        pauseStartsAt && pauseEndsAt
-          ? allViews.filter((view) => {
-              const viewedAt = new Date(view.viewedAt);
-              const isDuringPause =
-                viewedAt >= pauseStartsAt && viewedAt <= pauseEndsAt;
-              if (isDuringPause) {
-                hiddenFromPause++;
-              }
-              return !isDuringPause;
-            })
-          : allViews;
-
-      // limit the number of views to 20 on free plan
-      const limitedViews =
-        result?.document?.team?.plan === "free"
-          ? views.slice(0, LIMITS.views)
-          : views;
-
       // A link can be transferred between documents over its lifetime, so a
       // historical view may reference a *different* document than the one the
       // link currently points at. Resolve each view's completion rate against
@@ -149,7 +116,7 @@ export default async function handle(
       // current document) instead of assuming a single page count.
       const otherDocumentIds = Array.from(
         new Set(
-          limitedViews
+          views
             .map((view) => view.documentId)
             .filter(
               (docId): docId is string =>
@@ -198,7 +165,7 @@ export default async function handle(
           countable,
         );
 
-        viewsWithDuration = limitedViews.map((view) => {
+        viewsWithDuration = views.map((view) => {
           const { total, unique } = watchTimeSeconds(
             eventsForView(countable, view.id),
           );
@@ -211,7 +178,7 @@ export default async function handle(
         });
       } else {
         const durations = await Promise.all(
-          limitedViews.map((view) =>
+          views.map((view) =>
             getViewPageDuration({
               documentId: view.documentId!,
               viewId: view.id,
@@ -220,7 +187,7 @@ export default async function handle(
           ),
         );
 
-        viewsWithDuration = limitedViews.map((view, index) => {
+        viewsWithDuration = views.map((view, index) => {
           const viewNumPages = view.documentId
             ? (numPagesByDocumentId.get(view.documentId) ?? currentDocNumPages)
             : currentDocNumPages;
@@ -245,7 +212,6 @@ export default async function handle(
 
       return res.status(200).json({
         views: viewsWithDuration,
-        hiddenFromPause,
       });
     } catch (error) {
       log({

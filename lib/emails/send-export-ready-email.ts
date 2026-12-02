@@ -1,4 +1,4 @@
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 import ExportReady from "@/components/emails/export-ready";
 
@@ -18,8 +18,6 @@ export const sendExportReadyEmail = async ({
       to,
       subject: `Your ${resourceName} export is ready`,
       react: emailTemplate,
-      test: process.env.NODE_ENV === "development",
-      system: true,
     });
   } catch (e) {
     console.error("Error sending export ready email:", e);

@@ -7,57 +7,22 @@ type FileSizeLimits = {
   maxPages: number;
 };
 
-type PartialFileSizeLimits = Partial<{
-  [K in keyof FileSizeLimits]: FileSizeLimits[K] | null;
-}>;
+/**
+ * Upload limits for a self-hosted deployment (sizes in MB). Every team gets
+ * the same limits. The legacy options argument is accepted and ignored so
+ * existing callers keep working.
+ */
+const SELF_HOSTED_LIMITS: FileSizeLimits = {
+  video: 2048,
+  document: 500,
+  image: 100,
+  excel: 100,
+  maxFiles: 500,
+  maxPages: 1000,
+};
 
-const resolveFileSizeLimit = (
-  limit: number | null | undefined,
-  fallback: number,
-) => (limit === null ? Infinity : limit ?? fallback);
-
-export function getFileSizeLimits({
-  limits,
-  isFree,
-  isTrial,
-}: {
-  limits?: { fileSizeLimits?: PartialFileSizeLimits } | null;
-  isFree: boolean;
-  isTrial: boolean;
-}): FileSizeLimits {
-  // Default limits based on plan type
-  const defaultLimits: FileSizeLimits = {
-    video: 500, // 500MB
-    document: isFree && !isTrial ? 100 : 350, // 100MB free, 350MB paid
-    image: isFree && !isTrial ? 30 : 100, // 30MB free, 100MB paid
-    excel: 40, // 40MB
-    maxFiles: 150,
-    maxPages: isFree && !isTrial ? 100 : 500,
-  };
-
-  // If no custom limits are set, return default limits
-  if (!limits?.fileSizeLimits) {
-    return defaultLimits;
-  }
-
-  // Merge custom limits with defaults
-  return {
-    video: resolveFileSizeLimit(limits.fileSizeLimits.video, defaultLimits.video),
-    document: resolveFileSizeLimit(
-      limits.fileSizeLimits.document,
-      defaultLimits.document,
-    ),
-    image: resolveFileSizeLimit(limits.fileSizeLimits.image, defaultLimits.image),
-    excel: resolveFileSizeLimit(limits.fileSizeLimits.excel, defaultLimits.excel),
-    maxFiles: resolveFileSizeLimit(
-      limits.fileSizeLimits.maxFiles,
-      defaultLimits.maxFiles,
-    ),
-    maxPages: resolveFileSizeLimit(
-      limits.fileSizeLimits.maxPages,
-      defaultLimits.maxPages,
-    ),
-  };
+export function getFileSizeLimits(_options?: unknown): FileSizeLimits {
+  return { ...SELF_HOSTED_LIMITS };
 }
 
 // Helper function to get size limit for a specific file type

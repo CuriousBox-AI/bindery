@@ -1,6 +1,6 @@
 import { Webhook } from "@prisma/client";
 
-import { qstash } from "@/lib/cron";
+import { recordWebhookEvent } from "@/lib/analytics-store";
 
 import { createWebhookSignature } from "./signature";
 import { prepareWebhookPayload } from "./transform";
@@ -33,84 +33,58 @@ export const sendWebhooks = async ({
 
   const payload = prepareWebhookPayload(trigger, data);
 
-  // Use allSettled so that a single QStash failure (e.g. transient network
-  // error or rate limit on one endpoint) does not prevent the remaining
-  // webhooks in the batch from being delivered.
-  const results = await Promise.allSettled(
-    webhooks.map((webhook) =>
-      publishWebhookEventToQStash({ webhook, payload }),
-    ),
+  // Use allSettled so a failing endpoint doesn't block delivery to the rest.
+  await Promise.allSettled(
+    webhooks.map((webhook) => deliverWebhook({ webhook, payload })),
   );
-
-  const fulfilled: Awaited<ReturnType<typeof publishWebhookEventToQStash>>[] =
-    [];
-  for (let i = 0; i < results.length; i++) {
-    const result = results[i];
-    if (result.status === "fulfilled") {
-      fulfilled.push(result.value);
-    } else {
-      const webhook = webhooks[i];
-      const reasonMessage =
-        result.reason instanceof Error
-          ? result.reason.message
-          : typeof result.reason === "string"
-            ? result.reason
-            : "Unknown error";
-      console.error(
-        `Failed to deliver webhook ${webhook.pId} to ${redactUrl(webhook.url)}: ${reasonMessage}`,
-      );
-    }
-  }
-
-  return fulfilled;
 };
 
-// Publish webhook event to QStash
-const publishWebhookEventToQStash = async ({
+const WEBHOOK_TIMEOUT_MS = 10_000;
+const MAX_LOGGED_BODY = 10_000;
+
+// POST the event to the endpoint and record the delivery result.
+const deliverWebhook = async ({
   webhook,
   payload,
 }: {
   webhook: Pick<Webhook, "pId" | "url" | "secret">;
   payload: WebhookPayload;
 }) => {
-  const callbackUrl = new URL(
-    `${process.env.NEXT_PUBLIC_BASE_URL}/api/webhooks/callback`,
-  );
-  callbackUrl.searchParams.append("webhookId", webhook.pId);
-  callbackUrl.searchParams.append("eventId", payload.id);
-  callbackUrl.searchParams.append("event", payload.event);
-
   const signature = await createWebhookSignature(webhook.secret, payload);
+  const requestBody = JSON.stringify(payload);
 
+  let status = 503;
+  let responseBody = "";
   try {
-    const response = await qstash.publishJSON({
-      url: webhook.url,
-      body: payload,
+    const response = await fetch(webhook.url, {
+      method: "POST",
       headers: {
-        "X-Papermark-Signature": signature,
-        "Upstash-Hide-Headers": "true",
+        "Content-Type": "application/json",
+        "X-Bindery-Signature": signature,
       },
-      callback: callbackUrl.href,
-      failureCallback: callbackUrl.href,
+      body: requestBody,
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });
-
-    if (!response.messageId) {
-      console.error("Failed to publish webhook event to QStash", response);
-    }
-
-    return response;
+    status = response.status;
+    responseBody = (await response.text()).slice(0, MAX_LOGGED_BODY);
   } catch (error) {
-    // Surface which webhook failed so the caller's allSettled handler and
-    // logs make it easy to identify the broken endpoint.
-    const errorMessage =
-      error instanceof Error
-        ? error.message
-        : typeof error === "string"
-          ? error
-          : "Unknown error";
+    const message = error instanceof Error ? error.message : "Unknown error";
+    responseBody = message;
     console.error(
-      `Failed to publish webhook event to QStash for webhook ${webhook.pId} (${redactUrl(webhook.url)}): ${errorMessage}`,
+      `Failed to deliver webhook ${webhook.pId} to ${redactUrl(webhook.url)}: ${message}`,
     );
-    throw error;
   }
+
+  await recordWebhookEvent({
+    url: webhook.url,
+    event: payload.event,
+    event_id: payload.id,
+    http_status: status,
+    webhook_id: webhook.pId,
+    request_body: requestBody,
+    response_body: responseBody,
+    message_id: payload.id,
+  }).catch((error) =>
+    console.error("Failed to record webhook event", error),
+  );
 };

@@ -2,16 +2,14 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useRef, useState } from "react";
 
-import { DataroomBrand } from "@prisma/client";
 import Cookies from "js-cookie";
-import { ExtendedRecordMap } from "notion-types";
 import { Trans, useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { useAnalytics } from "@/lib/analytics";
 import { SUPPORTED_DOCUMENT_SIMPLE_TYPES } from "@/lib/constants";
 import { useDisablePrint } from "@/lib/hooks/use-disable-print";
-import { LinkWithDataroomDocument, NotionTheme } from "@/lib/types";
+import { LinkWithDataroomDocument } from "@/lib/types";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import AccessForm, {
@@ -59,21 +57,14 @@ export type DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE = {
     | null;
   sheetData?: SheetData[] | null;
   htmlContent?: string | null;
-  notionData?: {
-    recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null | undefined;
-  };
   fileType?: string;
   ipAddress?: string;
-  useAdvancedExcelViewer?: boolean;
   isPreview?: boolean;
   canDownload?: boolean;
   verificationToken?: string;
   viewerEmail?: string;
   viewerId?: string;
-  conversationsEnabled?: boolean;
   isTeamMember?: boolean;
-  agentsEnabled?: boolean;
   isEmbeddable?: boolean;
   dataroomName?: string;
 };
@@ -83,11 +74,8 @@ export default function DataroomDocumentView({
   userEmail,
   userId,
   isProtected,
-  notionData,
-  brand,
   token,
   verifiedEmail,
-  useAdvancedExcelViewer,
   previewToken,
   disableEditEmail,
   urlPasscode,
@@ -95,22 +83,14 @@ export default function DataroomDocumentView({
   hideFooterOnAccessForm,
   isEmbedded,
   preview,
-  logoOnAccessForm,
   textSelectionEnabled,
 }: {
   link: LinkWithDataroomDocument;
   userEmail: string | null | undefined;
   userId: string | null | undefined;
   isProtected: boolean;
-  notionData?: {
-    rootNotionPageId: string | null;
-    recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null;
-  };
-  brand?: Partial<DataroomBrand> | null;
   token?: string;
   verifiedEmail?: string;
-  useAdvancedExcelViewer?: boolean;
   previewToken?: string;
   disableEditEmail?: boolean;
   urlPasscode?: string;
@@ -118,7 +98,6 @@ export default function DataroomDocumentView({
   hideFooterOnAccessForm?: boolean;
   isEmbedded?: boolean;
   preview?: boolean;
-  logoOnAccessForm?: boolean;
   textSelectionEnabled?: boolean;
 }) {
   useDisablePrint();
@@ -150,8 +129,7 @@ export default function DataroomDocumentView({
 
   const [code, setCode] = useState<string | null>(null);
   const [isInvalidCode, setIsInvalidCode] = useState<boolean>(false);
-  const viewerBackgroundColor =
-    brand?.accentColor || DEFAULT_VIEWER_BACKGROUND_COLOR;
+  const viewerBackgroundColor = DEFAULT_VIEWER_BACKGROUND_COLOR;
 
   // Set when the server requires inline OTP re-auth before granting access.
   const [uploadReauth, setUploadReauth] = useState<{
@@ -183,7 +161,6 @@ export default function DataroomDocumentView({
         linkType: "DATAROOM_LINK",
         dataroomViewId: viewData.dataroomViewId ?? null,
         viewType: "DOCUMENT_VIEW",
-        useAdvancedExcelViewer,
         previewToken,
         code: code ?? undefined,
         token: verificationToken ?? undefined,
@@ -211,20 +188,16 @@ export default function DataroomDocumentView({
           viewId,
           file,
           pages,
-          notionData,
           sheetData,
           htmlContent,
           fileType,
           isPreview,
           ipAddress,
-          useAdvancedExcelViewer,
           canDownload,
           verificationToken,
           viewerEmail,
           viewerId,
-          conversationsEnabled,
           isTeamMember,
-          agentsEnabled,
           isEmbeddable,
           dataroomName,
         } = fetchData as DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE;
@@ -260,19 +233,15 @@ export default function DataroomDocumentView({
           dataroomViewId: prev.dataroomViewId,
           file,
           pages,
-          notionData,
           sheetData,
           htmlContent,
           fileType,
           isPreview,
           ipAddress,
-          useAdvancedExcelViewer,
           canDownload,
           viewerEmail,
           viewerId,
-          conversationsEnabled,
           isTeamMember,
-          agentsEnabled,
           isEmbeddable,
           dataroomName,
         }));
@@ -347,7 +316,7 @@ export default function DataroomDocumentView({
   if (verificationRequested) {
     return (
       <>
-        <ViewerThemeColor color={brand?.accentColor} />
+        <ViewerThemeColor />
         <EmailVerificationMessage
           onSubmitHandler={handleSubmit}
           data={data}
@@ -356,7 +325,6 @@ export default function DataroomDocumentView({
           setCode={setCode}
           isInvalidCode={isInvalidCode}
           setIsInvalidCode={setIsInvalidCode}
-          brand={brand}
         />
       </>
     );
@@ -367,7 +335,7 @@ export default function DataroomDocumentView({
   if (uploadReauth) {
     return (
       <>
-        <ViewerThemeColor color={brand?.accentColor} />
+        <ViewerThemeColor />
         <div className="flex min-h-screen items-center justify-center bg-background px-4">
           <div className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-6 shadow-sm">
             <div className="space-y-1">
@@ -411,7 +379,7 @@ export default function DataroomDocumentView({
   if (!submitted && isProtected) {
     return (
       <>
-        <ViewerThemeColor color={brand?.accentColor} />
+        <ViewerThemeColor />
         <AccessForm
           data={data}
           email={userEmail}
@@ -425,7 +393,6 @@ export default function DataroomDocumentView({
           agreementName={link.agreement?.name}
           agreementContent={link.agreement?.content}
           agreementContentType={link.agreement?.contentType}
-          signingProvider={link.agreement?.signingProvider}
           requireName={link.agreement?.requireName}
           isLoading={isLoading}
           linkId={link.id}
@@ -433,9 +400,7 @@ export default function DataroomDocumentView({
           disableEditPassword={disableEditPassword}
           hideFooterOnAccessForm={hideFooterOnAccessForm}
           linkType="DATAROOM_LINK"
-          brand={brand}
           customFields={link.customFields}
-          logoOnAccessForm={logoOnAccessForm}
         />
       </>
     );
@@ -444,7 +409,7 @@ export default function DataroomDocumentView({
   if (isLoading) {
     return (
       <>
-        <ViewerThemeColor color={brand?.accentColor} />
+        <ViewerThemeColor />
         <div className="flex h-screen items-center justify-center">
           <LoadingSpinner className="h-20 w-20" />
         </div>
@@ -466,13 +431,8 @@ export default function DataroomDocumentView({
             link={link}
             document={link.dataroomDocument.document as TViewDocumentData}
             viewData={viewData}
-            notionData={notionData}
-            brand={brand}
             showPoweredByBanner={false}
             showAccountCreationSlide={false}
-            useAdvancedExcelViewer={
-              viewData.useAdvancedExcelViewer ?? useAdvancedExcelViewer
-            }
             viewerEmail={
               viewData.viewerEmail ??
               data.email ??

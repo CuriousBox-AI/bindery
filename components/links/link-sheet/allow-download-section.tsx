@@ -28,7 +28,6 @@ export default function AllowDownloadSection({
       <LinkItem
         title="Download permissions"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/link-settings"
         action={handleAllowDownload}
         tooltipContent="Allow visitors to download the content."
       />

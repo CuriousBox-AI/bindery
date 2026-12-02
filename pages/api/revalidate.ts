@@ -15,89 +15,34 @@ export default async function handler(
     return res.status(401).json({ message: "Invalid token" });
   }
 
-  const { linkId, documentId, teamId, hasDomain } = req.query as {
-    linkId: string;
-    documentId: string;
-    teamId: string;
-    hasDomain: string;
+  const { linkId, documentId, teamId } = req.query as {
+    linkId?: string;
+    documentId?: string;
+    teamId?: string;
   };
 
   try {
-    if (linkId) {
-      if (hasDomain === "true") {
-        // revalidate a custom domain link
-        const link = await prisma.link.findUnique({
-          where: { id: linkId },
-          select: { domainSlug: true, slug: true },
-        });
-        if (!link) {
-          throw new Error("Link not found");
-        }
-        console.log(
-          "revalidating",
-          `/view/domains/${link.domainSlug}/${link.slug}`,
-        );
-        await res.revalidate(`/view/domains/${link.domainSlug}/${link.slug}`);
-      } else {
-        console.log("revalidating", `/view/${linkId}`);
-        // revalidate a regular papermark link
-        await res.revalidate(`/view/${linkId}`);
-      }
-    }
+    const linkIds: string[] = [];
+    if (linkId) linkIds.push(linkId);
 
     if (documentId) {
-      // revalidate all links for this document
       const links = await prisma.link.findMany({
-        where: {
-          documentId: documentId,
-        },
-        select: { id: true, domainSlug: true, slug: true },
+        where: { documentId },
+        select: { id: true },
       });
-      for (const link of links) {
-        if (link.domainSlug && link.slug) {
-          // revalidate a custom domain link
-          console.log(
-            "revalidating",
-            `/view/domains/${link.domainSlug}/${link.slug}`,
-          );
-          await res.revalidate(`/view/domains/${link.domainSlug}/${link.slug}`);
-        } else {
-          // revalidate a regular papermark link
-          console.log("revalidating document link", `/view/${link.id}`);
-          await res.revalidate(`/view/${link.id}`);
-        }
-      }
+      linkIds.push(...links.map((link) => link.id));
     }
 
     if (teamId) {
-      // revalidate all links for this team (both regular and custom domain)
-      const allLinks = await prisma.link.findMany({
-        where: {
-          teamId: teamId,
-          isArchived: false,
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          domainSlug: true,
-          slug: true,
-        },
+      const links = await prisma.link.findMany({
+        where: { teamId, isArchived: false, deletedAt: null },
+        select: { id: true },
       });
+      linkIds.push(...links.map((link) => link.id));
+    }
 
-      for (const link of allLinks) {
-        if (link.domainSlug && link.slug) {
-          console.log(
-            "revalidating domain link",
-            `/view/domains/${link.domainSlug}/${link.slug}`,
-          );
-          await res.revalidate(
-            `/view/domains/${link.domainSlug}/${link.slug}`,
-          );
-        } else {
-          console.log("revalidating link", `/view/${link.id}`);
-          await res.revalidate(`/view/${link.id}`);
-        }
-      }
+    for (const id of Array.from(new Set(linkIds))) {
+      await res.revalidate(`/view/${id}`);
     }
 
     return res.json({ revalidated: true });

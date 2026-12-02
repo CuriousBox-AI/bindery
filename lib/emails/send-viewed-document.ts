@@ -1,6 +1,6 @@
 import ViewedDocumentEmail from "@/components/emails/viewed-document";
 
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 export const sendViewedDocumentEmail = async ({
   ownerEmail,
@@ -41,8 +41,6 @@ export const sendViewedDocumentEmail = async ({
       cc: teamMembers,
       subject: subjectLine,
       react: emailTemplate,
-      test: process.env.NODE_ENV === "development",
-      system: true,
     });
 
     return { success: true, data };

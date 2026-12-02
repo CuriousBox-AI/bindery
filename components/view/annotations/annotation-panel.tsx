@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 
-import { Brand, DataroomBrand } from "@prisma/client";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { useViewerAnnotations } from "@/lib/swr/use-annotations";
@@ -23,7 +22,6 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface AnnotationPanelProps {
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
   linkId: string;
   documentId?: string;
   viewId?: string;
@@ -33,7 +31,6 @@ interface AnnotationPanelProps {
 }
 
 export function AnnotationPanel({
-  brand,
   linkId,
   documentId,
   viewId,
@@ -41,7 +38,7 @@ export function AnnotationPanel({
   isVisible,
   onResize,
 }: AnnotationPanelProps) {
-  const palette = createAdaptiveSurfacePalette(brand?.accentColor);
+  const palette = createAdaptiveSurfacePalette(null);
   const { annotations, loading } = useViewerAnnotations(
     linkId,
     documentId,

@@ -4,7 +4,6 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
   ColumnDef,
   SortingState,
@@ -27,7 +26,6 @@ import {
 import { toast } from "sonner";
 import useSWR from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { cn, timeAgo } from "@/lib/utils";
 import { fetcher } from "@/lib/utils";
 import { downloadCSV } from "@/lib/utils/csv";
@@ -43,8 +41,6 @@ import {
 } from "@/components/ui/table";
 import { TimestampTooltip } from "@/components/ui/timestamp-tooltip";
 import { DataTablePagination } from "@/components/visitors/data-table-pagination";
-
-import { UpgradeButton } from "../ui/upgrade-button";
 
 interface Link {
   id: string;
@@ -240,7 +236,6 @@ export default function LinksTable({
 }) {
   const router = useRouter();
   const teamInfo = useTeam();
-  const { isTrial, isFree } = usePlan();
   const [sorting, setSorting] = useState<SortingState>([
     { id: "lastViewed", desc: true },
   ]);
@@ -270,11 +265,6 @@ export default function LinksTable({
   });
 
   const handleExport = () => {
-    if (isFree && !isTrial) {
-      toast.error("Please upgrade to export data");
-      return;
-    }
-
     if (!links?.length) {
       toast.error("No data to export");
       return;
@@ -294,31 +284,17 @@ export default function LinksTable({
     downloadCSV(exportData, "links");
   };
 
-  const UpgradeOrExportButton = () => {
-    if (isFree && !isTrial) {
-      return (
-        <UpgradeButton
-          text="Export"
-          clickedPlan={PlanEnum.Pro}
-          trigger="dashboard_links_export"
-          variant="outline"
-          size="sm"
-        />
-      );
-    } else {
-      return (
-        <Button variant="outline" size="sm" onClick={handleExport}>
-          <Download className="!size-4" />
-          Export
-        </Button>
-      );
-    }
-  };
+  const ExportButton = () => (
+    <Button variant="outline" size="sm" onClick={handleExport}>
+      <Download className="!size-4" />
+      Export
+    </Button>
+  );
 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <UpgradeOrExportButton />
+        <ExportButton />
       </div>
       <div className="overflow-x-auto rounded-xl border">
         <Table>

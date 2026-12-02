@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import useSWR from "swr";
 
 import { useEntryRedirect } from "@/lib/hooks/use-last-visited";
-import { usePlan } from "@/lib/swr/use-billing";
 import { fetcher } from "@/lib/utils";
 
 import { AnalyticsCard } from "@/components/analytics/analytics-card";
@@ -51,7 +50,6 @@ export default function DashboardPage() {
   // On platform entry, route the user back to where they last were (Option 2).
   const isRedirecting = useEntryRedirect();
   const teamInfo = useTeam();
-  const { plan, trial } = usePlan();
   const slug = useRef<boolean>(false);
   const [customRange, setCustomRange] = useState<{
     start: Date;
@@ -59,7 +57,6 @@ export default function DashboardPage() {
   }>(defaultRange);
 
   // Check if user has access to data beyond 30 days
-  const isPremium = plan !== "free" || !!trial;
 
   const {
     type = "links",
@@ -132,8 +129,7 @@ export default function DashboardPage() {
     });
   };
 
-  const hasNoActivity =
-    !isLoading && overview && overview.counts.views === 0;
+  const hasNoActivity = !isLoading && overview && overview.counts.views === 0;
   const hasLinks = overview?.hasLinks ?? false;
   const showEmptyOverlay = hasNoActivity && !hasLinks;
   const showSharePrompt = hasNoActivity && hasLinks;
@@ -152,7 +148,9 @@ export default function DashboardPage() {
     <AppLayout>
       <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold tracking-tight sm:text-3xl">Dashboard</h2>
+          <h2 className="text-xl font-bold tracking-tight sm:text-3xl">
+            Dashboard
+          </h2>
           <TimeRangeSelect
             value={interval}
             onChange={handleTimeRangeChange}
@@ -161,7 +159,6 @@ export default function DashboardPage() {
             setCustomRange={setCustomRange}
             onCustomRangeComplete={handleCustomRangeComplete}
             slug={slug}
-            isPremium={isPremium}
           />
         </div>
 
@@ -187,7 +184,6 @@ export default function DashboardPage() {
                         Share access link to see activity
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        
                         Share your document or data room link with your audience
                       </p>
                     </div>

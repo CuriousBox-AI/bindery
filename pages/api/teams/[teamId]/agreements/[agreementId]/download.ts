@@ -54,13 +54,9 @@ export default async function handle(
               name: true,
               content: true,
               contentType: true,
-              signingProvider: true,
               requireName: true,
               createdAt: true,
               updatedAt: true,
-              signingExternalId: true,
-              signingEnvelopeId: true,
-              signingTemplateId: true,
               _count: {
                 select: {
                   links: true,
@@ -78,20 +74,19 @@ export default async function handle(
 
       const agreement = team.agreements[0];
 
-      // Check if the content is a Papermark URL
-      const isPapermarkUrl =
-        agreement.content.includes("papermark.com/view/") ||
-        agreement.content.includes("www.papermark.com/view/");
+      // Check if the content is a Bindery URL
+      const appHost = new URL(process.env.NEXT_PUBLIC_BASE_URL as string).host;
+      const isBinderyUrl = agreement.content.includes(`${appHost}/view/`);
 
       let fileContent: string;
       let filename: string;
       let link: any = null;
 
-      if (isPapermarkUrl) {
-        // Extract linkId from Papermark URL
+      if (isBinderyUrl) {
+        // Extract linkId from Bindery URL
         const urlParts = agreement.content.split("/view/");
         if (urlParts.length < 2) {
-          return res.status(400).json("Invalid Papermark URL format");
+          return res.status(400).json("Invalid Bindery URL format");
         }
 
         const linkId = urlParts[1].split(/[/?#]/)[0]; // Get linkId, remove any query params or fragments
@@ -127,7 +122,7 @@ export default async function handle(
         if (!link || !link.document) {
           return res
             .status(404)
-            .json("Document not found for the provided Papermark URL");
+            .json("Document not found for the provided Bindery URL");
         }
 
         // Use the primary version if available, otherwise use the document file
@@ -213,20 +208,12 @@ AGREEMENT DETAILS
 ================
 
 Name: ${agreement.name}
-Signing Provider: ${agreement.signingProvider}
 Content Type: ${agreement.contentType}
 URL: ${agreement.content}
 Requires Name: ${agreement.requireName ? "Yes" : "No"}
 Created: ${agreement.createdAt.toLocaleDateString()} at ${agreement.createdAt.toLocaleTimeString()}
 Last Updated: ${agreement.updatedAt.toLocaleDateString()} at ${agreement.updatedAt.toLocaleTimeString()}
 Team: ${team.name}
-
-SIGNING METADATA
-================
-
-External ID: ${agreement.signingExternalId || "N/A"}
-Envelope ID: ${agreement.signingEnvelopeId || "N/A"}
-Template ID: ${agreement.signingTemplateId || "N/A"}
 
 USAGE STATISTICS
 ===============

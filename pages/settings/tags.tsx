@@ -218,7 +218,6 @@ export default function TagSetting() {
               tagForm={tagForm}
               setTagForm={setTagForm}
               handleSubmit={handleSubmit}
-              tagCount={tagCount}
             >
               <Button className="bg-gray-900 text-gray-50 hover:bg-gray-900/90">
                 Create Tag

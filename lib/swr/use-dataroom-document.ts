@@ -12,21 +12,11 @@ interface DataroomDocumentOverview {
   dataroom: { id: string; name: string };
   dataroomFolder: { id: string; name: string; path: string } | null;
   document: DocumentWithVersion & {
-    hasPageLinks: boolean;
     isEmpty: boolean;
     primaryVersion: any;
   };
-  limits: {
-    canAddLinks: boolean;
-    canAddDocuments: boolean;
-    canAddUsers: boolean;
-  };
   featureFlags: {
     annotations: boolean;
-  };
-  team: {
-    plan: string;
-    isTrial: boolean;
   };
   counts: {
     links: number;
@@ -86,9 +76,7 @@ export function useDataroomDocumentOverview() {
     dataroom: data?.dataroom,
     document: data?.document,
     primaryVersion: data?.document?.primaryVersion,
-    limits: data?.limits,
     featureFlags: data?.featureFlags,
-    team: data?.team,
     counts: data?.counts,
     isEmpty: data?.document?.isEmpty || false,
     loading: !error && !data,

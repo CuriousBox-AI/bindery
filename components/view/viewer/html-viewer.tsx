@@ -2,8 +2,6 @@ import { useRouter } from "next/router";
 
 import { useEffect, useRef, useState } from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
-
 import { useSafePageViewTracker } from "@/lib/tracking/safe-page-view-tracker";
 import { getTrackingOptions } from "@/lib/tracking/tracking-config";
 import { cn } from "@/lib/utils";
@@ -20,14 +18,12 @@ export default function HtmlViewer({
   documentName,
   versionNumber,
   screenshotProtectionEnabled,
-  confidentialViewEnabled,
   navData,
 }: {
   htmlContent: string;
   documentName?: string;
   versionNumber: number;
   screenshotProtectionEnabled: boolean;
-  confidentialViewEnabled?: boolean;
   navData: TNavData;
 }) {
   const router = useRouter();
@@ -217,7 +213,6 @@ export default function HtmlViewer({
           allow=""
         />
         {screenshotProtectionEnabled && <ScreenProtector />}
-        {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
       </div>
       <AwayPoster
         isVisible={isInactive}

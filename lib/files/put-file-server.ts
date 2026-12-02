@@ -9,7 +9,6 @@ import { buildContentDisposition, safeSlugify } from "@/lib/utils";
 
 import { SUPPORTED_DOCUMENT_MIME_TYPES } from "../constants";
 import { getTeamS3ClientAndConfig } from "./aws-client";
-import { assertS3Transport } from "./transport";
 
 // `File` is a web API type and not available server-side, so we need to define our own type
 type File = {
@@ -31,8 +30,6 @@ export const putFileServer = async ({
   restricted?: boolean;
   subfolder?: string;
 }) => {
-  assertS3Transport();
-
   const { type, data } = await putFileInS3Server({
     file,
     teamId,
@@ -133,8 +130,6 @@ export const putFileServerStream = async ({
   restricted?: boolean;
   subfolder?: string;
 }) => {
-  assertS3Transport();
-
   const { type, data } = await putFileStreamInS3Server({
     file,
     teamId,

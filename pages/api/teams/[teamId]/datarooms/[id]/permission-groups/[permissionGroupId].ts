@@ -18,6 +18,7 @@ import {
 } from "@/lib/dataroom/permissions-sql";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser } from "@/lib/types";
 
 // PUT can save thousands of permission rows in a single payload (think
@@ -431,7 +432,7 @@ export default async function handle(
       // Find linked links before deletion (FK onDelete: SetNull clears the reference)
       const linkedLinks = await prisma.link.findMany({
         where: { permissionGroupId, deletedAt: null },
-        select: { id: true, domainId: true },
+        select: { id: true },
       });
 
       // Delete the permission group (this will cascade delete access controls)
@@ -442,13 +443,13 @@ export default async function handle(
       });
 
       // Revalidate ISR pages so viewers see all files again (no restrictions)
-      const revalidateUrl = process.env.NEXTAUTH_URL;
+      const revalidateUrl = internalAppUrl();
       const revalidateToken = process.env.REVALIDATE_TOKEN;
       if (revalidateUrl && revalidateToken && linkedLinks.length > 0) {
         await Promise.all(
           linkedLinks.map((link) =>
             fetch(
-              `${revalidateUrl}/api/revalidate?secret=${revalidateToken}&linkId=${link.id}&hasDomain=${link.domainId ? "true" : "false"}`,
+              `${revalidateUrl}/api/revalidate?secret=${revalidateToken}&linkId=${link.id}`,
             ).catch((err) =>
               console.error(`Error revalidating link ${link.id}:`, err),
             ),

@@ -13,17 +13,16 @@ import { buildLinkFormData } from "@/lib/links/build-link-form-data";
 import { LinkWithViews } from "@/lib/types";
 import { fetcher } from "@/lib/utils";
 
-import { DataroomLinkSheet } from "@/components/links/link-sheet/dataroom-link-sheet";
 import { DEFAULT_LINK_TYPE } from "@/components/links/link-sheet";
+import { DataroomLinkSheet } from "@/components/links/link-sheet/dataroom-link-sheet";
 
 import { VisitorStatusBadge } from "./visitor-status-badge";
 
-const LINK_SOURCES = ["ALLOW_LIST", "INVITATION", "DENY_LIST"] as const;
+const LINK_SOURCES = ["ALLOW_LIST", "DENY_LIST"] as const;
 const GROUP_SOURCES = ["GROUP", "VISITOR_GROUP"] as const;
 
 const SOURCE_PREFIX: Record<string, string> = {
   ALLOW_LIST: "Allow list of",
-  INVITATION: "Invited on",
   DENY_LIST: "Denied on",
 };
 
@@ -86,10 +85,6 @@ export function VisitorAccessCard({ access }: { access: VisitorRecord }) {
     LINK_SOURCES.includes(source.type as (typeof LINK_SOURCES)[number]),
   );
 
-  const assignments = access.accessSources.filter(
-    (source) => source.type === "ASSIGNMENT",
-  );
-
   const openLink = (source: VisitorAccessSource) => {
     if (!source.id || !source.dataroomId) return;
     setPendingDataroomId(source.dataroomId);
@@ -106,7 +101,6 @@ export function VisitorAccessCard({ access }: { access: VisitorRecord }) {
           <VisitorStatusBadge
             status={access.status}
             invitedAt={access.invitedAt}
-            invitationStatus={access.invitationStatus}
             accessSources={access.accessSources}
           />
           {access.agreement ? (
@@ -163,20 +157,12 @@ export function VisitorAccessCard({ access }: { access: VisitorRecord }) {
           </ul>
         )}
 
-        {assignments.length > 0 && (
+        {groups.length === 0 && links.length === 0 && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Assigned in {assignments.map((source) => source.name).join(", ")}
+            No group or allow-list grant recorded — access came from an open
+            link.
           </p>
         )}
-
-        {groups.length === 0 &&
-          links.length === 0 &&
-          assignments.length === 0 && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              No group or allow-list grant recorded — access came from an open
-              link.
-            </p>
-          )}
       </div>
 
       {editing ? (

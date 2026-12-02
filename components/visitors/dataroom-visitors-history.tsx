@@ -1,11 +1,6 @@
 import Link from "next/link";
 
-import {
-  DownloadCloudIcon,
-  FileCheckIcon,
-  FileIcon,
-  UploadCloudIcon,
-} from "lucide-react";
+import { DownloadCloudIcon, FileCheckIcon, FileIcon } from "lucide-react";
 
 import { useDataroomVisitHistory } from "@/lib/swr/use-dataroom";
 import { timeAgo } from "@/lib/utils";
@@ -28,7 +23,7 @@ export default function DataroomVisitHistory({
   viewId: string;
   dataroomId: string;
 }) {
-  const { documentViews, uploadedDocumentViews } = useDataroomVisitHistory({
+  const { documentViews } = useDataroomVisitHistory({
     viewId,
     dataroomId,
   });
@@ -83,19 +78,10 @@ export default function DataroomVisitHistory({
 
   // Combine and sort all events chronologically (oldest to newest)
   const allEvents: Array<{
-    type: "upload" | "view" | "download" | "bulk-download";
+    type: "view" | "download" | "bulk-download";
     timestamp: Date;
     data: any;
   }> = [];
-
-  // Add uploads
-  uploadedDocumentViews?.forEach((upload) => {
-    allEvents.push({
-      type: "upload",
-      timestamp: new Date(upload.uploadedAt),
-      data: upload,
-    });
-  });
 
   // Add bulk/folder downloads
   Object.entries(groupedViews.bulkDownloads).forEach(([key, bulkGroup]) => {
@@ -141,43 +127,6 @@ export default function DataroomVisitHistory({
     <>
       {allEvents.length > 0 ? (
         allEvents.map((event, index) => {
-          if (event.type === "upload") {
-            const upload = event.data;
-            return (
-              <TableRow key={`upload-${upload.documentId}-${index}`}>
-                <TableCell>
-                  <div className="flex items-center gap-x-4 overflow-visible">
-                    <UploadCloudIcon className="h-5 w-5 text-[#fb7a00]" />
-                    Uploaded {upload.originalFilename}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <TimestampTooltip
-                    timestamp={event.timestamp}
-                    side="right"
-                    rows={["local", "utc", "unix"]}
-                  >
-                    <time
-                      className="select-none truncate text-sm text-muted-foreground"
-                      dateTime={event.timestamp.toISOString()}
-                    >
-                      {timeAgo(event.timestamp)}
-                    </time>
-                  </TimestampTooltip>
-                </TableCell>
-                <TableCell className="table-cell">
-                  <div className="flex items-center justify-end space-x-4">
-                    <Button size={"sm"} variant={"link"}>
-                      <Link href={`/documents/${upload.documentId}`}>
-                        See document
-                      </Link>
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            );
-          }
-
           if (event.type === "bulk-download") {
             const bulkGroup = event.data;
             const documentCount =

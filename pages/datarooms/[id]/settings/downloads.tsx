@@ -23,10 +23,8 @@ export default function Downloads() {
           <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
             Configure bulk download settings.
             <BadgeTooltip
-              linkText="Learn more"
               content="Allow admins to download the entire data room."
               key="downloads"
-              link="https://www.papermark.com/help/article/download-dataroom"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

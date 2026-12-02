@@ -7,7 +7,6 @@ import {
   type ViewerI18nPageProps,
   buildViewerI18nPageProps,
 } from "@/lib/i18n/viewer-page-props";
-import prisma from "@/lib/prisma";
 
 import { DownloadsPanel } from "@/components/view/dataroom/downloads-panel";
 import { ViewerI18nProvider } from "@/components/view/viewer-i18n-provider";
@@ -18,31 +17,9 @@ export const getServerSideProps: GetServerSideProps<Props> = async (
   context,
 ) => {
   const linkId = context.params?.linkId as string;
-  let link: {
-    dataroom: { brand: { defaultLanguage: string | null } | null } | null;
-  } | null = null;
-
-  // Re-resolve the link's dataroom-brand default language so this page renders
-  // in the same locale as the dataroom it was opened from.
-  try {
-    if (linkId) {
-      link = await prisma.link.findUnique({
-        where: { id: linkId },
-        select: {
-          dataroom: {
-            select: { brand: { select: { defaultLanguage: true } } },
-          },
-        },
-      });
-    }
-  } catch {
-    link = null;
-  }
 
   try {
-    const i18nProps = await buildViewerI18nPageProps(
-      link?.dataroom?.brand ?? null,
-    );
+    const i18nProps = await buildViewerI18nPageProps(null);
     return { props: { linkId: linkId ?? null, ...i18nProps } };
   } catch {
     return { props: { linkId: linkId ?? null } };

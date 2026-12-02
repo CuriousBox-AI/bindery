@@ -49,7 +49,7 @@ export interface SessionTeamContext {
   allowedDataroomIds: string[];
   /** The resolved dataroom id, when a `dataroomParam`/resolver was configured. */
   dataroomId?: string;
-  team: { id: string; plan: string };
+  team: { id: string };
 }
 
 export interface WithSessionTeamOptions {
@@ -57,8 +57,6 @@ export interface WithSessionTeamOptions {
   requiredPermissions?: PermissionAction[];
   /** Restrict to an explicit set of roles (independent of permissions). */
   requiredRoles?: Role[];
-  /** Predicate over the team plan string; return false to 403. */
-  requiredPlan?: (plan: string) => boolean;
   /**
    * Name of the route param/query key holding the dataroom id. When set and the
    * caller is a scoped member, the room entitlement is enforced.
@@ -142,7 +140,7 @@ async function resolveSessionTeam({
       role: true,
       status: true,
       blockedAt: true,
-      team: { select: { id: true, plan: true } },
+      team: { select: { id: true } },
     },
   });
 
@@ -184,14 +182,6 @@ async function resolveSessionTeam({
     return {
       status: 403,
       message: "You do not have permission to perform this action.",
-    };
-  }
-
-  // Plan gate.
-  if (opts.requiredPlan && !opts.requiredPlan(membership.team.plan)) {
-    return {
-      status: 403,
-      message: "This feature requires a different plan.",
     };
   }
 

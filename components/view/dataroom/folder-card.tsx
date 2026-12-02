@@ -3,14 +3,15 @@ import type { CSSProperties } from "react";
 
 import { DataroomFolder } from "@prisma/client";
 import { Download, MoreVerticalIcon } from "lucide-react";
-
-import { type DataroomCardLayout } from "@/ee/features/branding/lib/dataroom-viewer-layout";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import { getFolderColorClasses, getFolderIcon } from "@/lib/constants/folder-constants";
+import {
+  getFolderColorClasses,
+  getFolderIcon,
+} from "@/lib/constants/folder-constants";
 import { timeAgoLocalized } from "@/lib/i18n/format";
-import { asSupportedLocale, DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, asSupportedLocale } from "@/lib/i18n/locales";
 import { cn } from "@/lib/utils";
 import { HIERARCHICAL_DISPLAY_STYLE } from "@/lib/utils/hierarchical-display";
 
@@ -24,6 +25,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { compactDataroomListGridClass } from "@/components/view/dataroom/compact-dataroom-list-header";
 import { useViewerSurfaceTheme } from "@/components/view/viewer/viewer-surface-theme";
+
+import { type DataroomCardLayout } from "./card-layout";
 
 type FolderCardProps = {
   folder: DataroomFolder;
@@ -96,11 +99,18 @@ export default function FolderCard({
     );
   const openFolderDownloadModal = () => {
     if (!allowDownload) {
-      toast.error(t("navToasts.foldersNotAllowed", "Downloading folders is not allowed."));
+      toast.error(
+        t("navToasts.foldersNotAllowed", "Downloading folders is not allowed."),
+      );
       return;
     }
     if (isPreview) {
-      toast.error(t("navToasts.cannotDownloadFolderPreview", "You cannot download dataroom folders in preview mode."));
+      toast.error(
+        t(
+          "navToasts.cannotDownloadFolderPreview",
+          "You cannot download dataroom folders in preview mode.",
+        ),
+      );
       return;
     }
 
@@ -112,7 +122,9 @@ export default function FolderCard({
   };
 
   const FolderIconComponent = getFolderIcon(folder.icon);
-  const colorClasses = hideFolderIcons ? null : getFolderColorClasses(folder.color);
+  const colorClasses = hideFolderIcons
+    ? null
+    : getFolderColorClasses(folder.color);
 
   const sharedStyle = {
     "--viewer-panel-bg": palette.panelBgColor,
@@ -135,8 +147,8 @@ export default function FolderCard({
           size="icon"
           className={cn(
             "h-8 w-8 border bg-transparent p-0",
-            "text-[var(--viewer-control-icon)] border-[var(--viewer-control-border)] hover:bg-[var(--viewer-control-bg)]",
-            "group-hover/row:text-[var(--viewer-text)] group-hover/row:border-[var(--viewer-control-border-strong)]",
+            "border-[var(--viewer-control-border)] text-[var(--viewer-control-icon)] hover:bg-[var(--viewer-control-bg)]",
+            "group-hover/row:border-[var(--viewer-control-border-strong)] group-hover/row:text-[var(--viewer-text)]",
           )}
           aria-label={t("cards.openMenu", "Open menu")}
         >
@@ -144,7 +156,9 @@ export default function FolderCard({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{t("cards.actionsLabel", "Actions")}</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t("cards.actionsLabel", "Actions")}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           onClick={(e) => {
             e.preventDefault();
@@ -182,7 +196,9 @@ export default function FolderCard({
         <button
           onClick={() => setFolderId(folder.id)}
           className="absolute inset-0 z-0 cursor-pointer"
-          aria-label={t("cards.openFolder", "Open folder {{name}}", { name: folder.name })}
+          aria-label={t("cards.openFolder", "Open folder {{name}}", {
+            name: folder.name,
+          })}
         />
         <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
           {!hideFolderIcons && colorClasses ? (
@@ -225,11 +241,10 @@ export default function FolderCard({
       compactShowActionsColumn,
       compactShowIndexColumn,
     );
-    const showUpdatedCell =
-      compactShowUpdatedColumn && showLastUpdated;
+    const showUpdatedCell = compactShowUpdatedColumn && showLastUpdated;
     const actionsSlot = compactShowActionsColumn ? (
       downloadMenuButton ? (
-        <div className="z-10 flex justify-end pointer-events-auto">
+        <div className="pointer-events-auto z-10 flex justify-end">
           {downloadMenuButton}
         </div>
       ) : (
@@ -281,7 +296,9 @@ export default function FolderCard({
               {indexLabel}
             </span>
           ) : null}
-          <div className="flex min-w-0 flex-1 items-center gap-3">{nameBlock}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {nameBlock}
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             {showUpdatedCell ? (
               <p className="max-w-[38vw] truncate text-xs tabular-nums text-[var(--viewer-muted-text)]">
@@ -289,7 +306,9 @@ export default function FolderCard({
               </p>
             ) : null}
             {compactShowActionsColumn && downloadMenuButton ? (
-              <div className="z-10 pointer-events-auto">{downloadMenuButton}</div>
+              <div className="pointer-events-auto z-10">
+                {downloadMenuButton}
+              </div>
             ) : null}
           </div>
         </div>
@@ -339,7 +358,9 @@ export default function FolderCard({
         <button
           onClick={() => setFolderId(folder.id)}
           className="absolute inset-0 z-0 cursor-pointer"
-          aria-label={t("cards.openFolder", "Open folder {{name}}", { name: folder.name })}
+          aria-label={t("cards.openFolder", "Open folder {{name}}", {
+            name: folder.name,
+          })}
         />
         <div className="pointer-events-none relative z-[1] flex flex-col gap-2 md:hidden">
           <div className="flex items-start justify-between gap-3 pl-7">
@@ -359,7 +380,9 @@ export default function FolderCard({
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1 text-[11px] text-[var(--viewer-muted-text)]">
               {updatedLabel ? <span>{updatedLabel}</span> : null}
-              <span className="font-medium">{t("cards.folderBadge", "FOLDER")}</span>
+              <span className="font-medium">
+                {t("cards.folderBadge", "FOLDER")}
+              </span>
             </div>
           </div>
           {downloadMenuButton ? (

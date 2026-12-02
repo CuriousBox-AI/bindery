@@ -155,8 +155,6 @@ const SingleDataroomBreadcrumb = ({ path }: { path: string }) => {
         return "Documents";
       case "/datarooms/[id]/settings":
         return "Settings";
-      case "/datarooms/[id]/branding":
-        return "Branding";
       case "/datarooms/[id]/permissions":
       case "/datarooms/[id]/groups":
       case "/datarooms/[id]/groups/[groupId]":
@@ -168,11 +166,6 @@ const SingleDataroomBreadcrumb = ({ path }: { path: string }) => {
         return "Participants";
       case "/datarooms/[id]/analytics":
         return "Analytics";
-      case "/datarooms/[id]/conversations/faqs":
-        return "FAQ";
-      case "/datarooms/[id]/conversations":
-      case "/datarooms/[id]/conversations/[conversationId]":
-        return "Conversations";
       case "/datarooms/[id]/settings/notifications":
         return "Notifications";
       case "/datarooms/[id]/settings/file-permissions":
@@ -251,28 +244,14 @@ const SettingsBreadcrumb = () => {
         return "General";
       case "/settings/people":
         return "Team";
-      case "/settings/domains":
-        return "Domains";
       case "/settings/presets":
         return "Presets";
-      case "/settings/billing":
-        return "Billing";
-      case "/settings/billing/invoices":
-        return "Invoices";
-      case "/settings/tokens":
-        return "API Tokens";
       case "/settings/webhooks":
         return "Webhooks";
-      case "/settings/slack":
-        return "Slack";
-      case "/settings/incoming-webhooks":
-        return "Incoming Webhooks";
       default:
         return "Settings";
     }
   }, [path]);
-
-  const isInvoicesPage = path === "/settings/billing/invoices";
 
   return (
     <Breadcrumb>
@@ -283,23 +262,9 @@ const SettingsBreadcrumb = () => {
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
-        {isInvoicesPage ? (
-          <>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link href="/settings/billing">Billing</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>Invoices</BreadcrumbPage>
-            </BreadcrumbItem>
-          </>
-        ) : (
-          <BreadcrumbItem>
-            <BreadcrumbPage>{settingsTitle}</BreadcrumbPage>
-          </BreadcrumbItem>
-        )}
+        <BreadcrumbItem>
+          <BreadcrumbPage>{settingsTitle}</BreadcrumbPage>
+        </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>
   );
@@ -313,8 +278,6 @@ const AccountBreadcrumb = () => {
     switch (path) {
       case "/account/general":
         return "General";
-      case "/account/security":
-        return "Security";
       default:
         return "Account";
     }
@@ -512,32 +475,6 @@ export const AppBreadcrumb = () => {
     // Account routes
     if (path.startsWith("/account")) {
       return <AccountBreadcrumb />;
-    }
-
-    // Partner program route
-    if (path === "/partners") {
-      return (
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbPage>Partner program</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      );
-    }
-
-    // Global branding route
-    if (path === "/branding") {
-      return (
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbPage>Branding</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      );
     }
 
     // Root documents route

@@ -22,8 +22,6 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 
-import { usePlan } from "@/lib/swr/use-billing";
-
 import { Gauge } from "./ui/gauge";
 import { ButtonTooltip } from "./ui/tooltip";
 import { RejectedFile, UploadBatchState, UploadItemState } from "./upload-zone";
@@ -48,7 +46,10 @@ function formatTimeLeft(ms: number): string {
   return `${minutes} min left...`;
 }
 
-function downloadRejectedFileNames(files: RejectedFile[], downloadName: string) {
+function downloadRejectedFileNames(
+  files: RejectedFile[],
+  downloadName: string,
+) {
   const allNames: string[] = [];
   for (const rf of files) {
     if (rf.skippedFileNames?.length) {
@@ -79,128 +80,128 @@ const ItemRow = memo(
     onCancelItem?: (itemId: string) => void;
     isBatchDone: boolean;
   }) {
-  const [hovered, setHovered] = useState(false);
-  const done =
-    item.completedEntries + item.failedEntries >= item.totalEntries;
-  const progress = done
-    ? 100
-    : item.bytesTotal && item.bytesTotal > 0
-      ? Math.min(
-          Math.round(((item.bytesUploaded ?? 0) / item.bytesTotal) * 100),
-          99,
-        )
-      : item.totalEntries > 0
-        ? Math.round(
-            ((item.completedEntries + item.failedEntries) /
-              item.totalEntries) *
-              100,
+    const [hovered, setHovered] = useState(false);
+    const done =
+      item.completedEntries + item.failedEntries >= item.totalEntries;
+    const progress = done
+      ? 100
+      : item.bytesTotal && item.bytesTotal > 0
+        ? Math.min(
+            Math.round(((item.bytesUploaded ?? 0) / item.bytesTotal) * 100),
+            99,
           )
-        : 0;
+        : item.totalEntries > 0
+          ? Math.round(
+              ((item.completedEntries + item.failedEntries) /
+                item.totalEntries) *
+                100,
+            )
+          : 0;
 
-  const indicator = () => {
-    if (item.cancelled) {
-      return (
-        <ButtonTooltip content="Upload cancelled" sideOffset={4}>
-          <BanIcon className="h-5 w-5 text-muted-foreground" />
-        </ButtonTooltip>
-      );
-    }
-
-    if (done) {
-      if (hovered) {
-        const icon =
-          item.type === "folder" ? (
-            <FolderIcon className="h-4 w-4 text-foreground" />
-          ) : (
-            <FileIcon className="h-4 w-4 text-foreground" />
-          );
-
-        return item.folderHref ? (
-          <a
-            href={item.folderHref}
-            className="flex h-5 w-5 items-center justify-center"
-            title={`Open ${item.name}`}
-          >
-            {icon}
-          </a>
-        ) : (
-          <span className="flex h-5 w-5 items-center justify-center">
-            {icon}
-          </span>
+    const indicator = () => {
+      if (item.cancelled) {
+        return (
+          <ButtonTooltip content="Upload cancelled" sideOffset={4}>
+            <BanIcon className="h-5 w-5 text-muted-foreground" />
+          </ButtonTooltip>
         );
       }
-      return (
-        <CheckIcon
-          className="h-5 w-5 rounded-full bg-emerald-500 p-0.5 text-white"
-          strokeWidth={3}
-        />
-      );
-    }
 
-    if (hovered && onCancelItem && !isBatchDone) {
+      if (done) {
+        if (hovered) {
+          const icon =
+            item.type === "folder" ? (
+              <FolderIcon className="h-4 w-4 text-foreground" />
+            ) : (
+              <FileIcon className="h-4 w-4 text-foreground" />
+            );
+
+          return item.folderHref ? (
+            <a
+              href={item.folderHref}
+              className="flex h-5 w-5 items-center justify-center"
+              title={`Open ${item.name}`}
+            >
+              {icon}
+            </a>
+          ) : (
+            <span className="flex h-5 w-5 items-center justify-center">
+              {icon}
+            </span>
+          );
+        }
+        return (
+          <CheckIcon
+            className="h-5 w-5 rounded-full bg-emerald-500 p-0.5 text-white"
+            strokeWidth={3}
+          />
+        );
+      }
+
+      if (hovered && onCancelItem && !isBatchDone) {
+        return (
+          <button
+            onClick={() => onCancelItem(item.itemId)}
+            className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-gray-700"
+            title="Cancel upload"
+          >
+            <XIcon className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+        );
+      }
+
       return (
-        <button
-          onClick={() => onCancelItem(item.itemId)}
-          className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-gray-700"
-          title="Cancel upload"
-        >
-          <XIcon className="h-3.5 w-3.5 text-muted-foreground" />
-        </button>
+        <div className="flex h-5 w-5 items-center justify-center">
+          <Gauge value={progress} size="xxs" showValue={false} />
+        </div>
       );
-    }
+    };
 
     return (
-      <div className="flex h-5 w-5 items-center justify-center">
-        <Gauge value={progress} size="xxs" showValue={false} />
-      </div>
-    );
-  };
-
-  return (
-    <div
-      className="flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <div className="flex items-center gap-2.5 overflow-hidden">
-        {item.type === "folder" ? (
-          <FolderIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-        ) : (
-          <FileIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-        )}
-        {done && item.folderHref ? (
-          <a
-            href={item.folderHref}
-            className="truncate text-sm hover:underline"
-            title={`Open ${item.name}`}
-          >
-            {item.name}
-          </a>
-        ) : (
-          <span className="truncate text-sm">{item.name}</span>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2.5">
-        {!item.cancelled &&
-          (item.totalEntries > 0 ? (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {item.completedEntries} of {item.totalEntries}
-            </span>
+      <div
+        className="flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          {item.type === "folder" ? (
+            <FolderIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
           ) : (
-            <span className="text-xs text-muted-foreground">
-              Preparing...
-            </span>
-          ))}
-        <div className="flex h-5 w-5 items-center justify-center">
-          {item.totalEntries === 0 && !item.cancelled ? (
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-primary" />
+            <FileIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
+          )}
+          {done && item.folderHref ? (
+            <a
+              href={item.folderHref}
+              className="truncate text-sm hover:underline"
+              title={`Open ${item.name}`}
+            >
+              {item.name}
+            </a>
           ) : (
-            indicator()
+            <span className="truncate text-sm">{item.name}</span>
           )}
         </div>
+        <div className="flex shrink-0 items-center gap-2.5">
+          {!item.cancelled &&
+            (item.totalEntries > 0 ? (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {item.completedEntries} of {item.totalEntries}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Preparing...
+              </span>
+            ))}
+          <div className="flex h-5 w-5 items-center justify-center">
+            {item.totalEntries === 0 && !item.cancelled ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-primary" />
+            ) : (
+              indicator()
+            )}
+          </div>
+        </div>
       </div>
-    </div>
-  );
+    );
   },
   (prev, next) => {
     const a = prev.item;
@@ -310,7 +311,6 @@ export function UploadNotificationDrawer({
   onCancelItem,
 }: UploadNotificationDrawerProps) {
   const [expanded, setExpanded] = useState(true);
-  const { isDatarooms } = usePlan();
 
   const totalEntries = batch?.totalEntries ?? 0;
   const completedEntries = batch?.completedEntries ?? 0;
@@ -331,7 +331,7 @@ export function UploadNotificationDrawer({
     const unsupported: RejectedFile[] = [];
     const failed: RejectedFile[] = [];
     for (const rf of rejectedFiles) {
-      if (rf.reason === "plan-limit" || rf.reason === "max-files") {
+      if (rf.reason === "max-files") {
         skipped.push(rf);
       } else if (rf.reason === "file-type") {
         unsupported.push(rf);
@@ -345,30 +345,6 @@ export function UploadNotificationDrawer({
       failedFiles: failed,
     };
   }, [rejectedFiles]);
-
-  const skippedCta = useMemo(() => {
-    if (skippedFiles.length === 0) return undefined;
-    const hasPlanLimit = skippedFiles.some((f) => f.reason === "plan-limit");
-    const hasMaxFiles = skippedFiles.some((f) => f.reason === "max-files");
-
-    if (hasPlanLimit) {
-      return { label: "Upgrade", href: "/settings/billing" };
-    }
-    if (hasMaxFiles && isDatarooms) {
-      return {
-        label: "Contact support",
-        href: "mailto:support@papermark.com",
-      };
-    }
-    return { label: "Upgrade", href: "/settings/billing" };
-  }, [skippedFiles, isDatarooms]);
-
-  const skippedLabel = useMemo(() => {
-    const hasPlanLimit = skippedFiles.some((f) => f.reason === "plan-limit");
-    return hasPlanLimit
-      ? "not uploaded (plan limit)"
-      : "not uploaded (upload limit)";
-  }, [skippedFiles]);
 
   const handleDownloadSkipped = useCallback(() => {
     downloadRejectedFileNames(skippedFiles, "skipped-files.txt");
@@ -501,11 +477,10 @@ export function UploadNotificationDrawer({
                   icon={
                     <AlertTriangleIcon className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   }
-                  label={skippedLabel}
+                  label="not uploaded (upload limit)"
                   count={skippedFiles.length}
                   colorClass="text-amber-600 dark:text-amber-400"
                   bgClass="bg-amber-50/60 dark:bg-amber-950/30"
-                  cta={skippedCta}
                   items={skippedFiles}
                   onDownload={
                     hasDownloadableSkipped ? handleDownloadSkipped : undefined

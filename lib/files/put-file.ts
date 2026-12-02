@@ -9,7 +9,6 @@ import type {
 } from "@/lib/zod/schemas/multipart";
 
 import { SUPPORTED_DOCUMENT_MIME_TYPES } from "../constants";
-import { assertS3Transport } from "./transport";
 
 /**
  * Uploads a file to S3.
@@ -39,8 +38,6 @@ export const putFile = async ({
   numPages: number | undefined;
   fileSize: number | undefined;
 }> => {
-  assertS3Transport();
-
   return putFileInS3({ file, teamId, docId });
 };
 

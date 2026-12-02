@@ -1,51 +1,17 @@
-import { emptyAnalytics, jitsuAnalytics } from "@jitsu/js";
-import { posthog } from "posthog-js";
-
-import { getPostHogConfig } from "@/lib/posthog";
 import { AnalyticsEvents } from "@/lib/types";
 
+/**
+ * Product analytics hooks. Bindery ships without third-party telemetry, so
+ * these are intentionally no-ops; wire them to your own system if desired.
+ */
 export function useAnalytics() {
-  const isPostHogEnabled = getPostHogConfig();
-
-  /**
-   * Capture an analytic event.
-   *
-   * @param event The event name.
-   * @param properties Properties to attach to the event.
-   */
-  const capture = (event: string, properties?: Record<string, unknown>) => {
-    if (!isPostHogEnabled) {
-      return;
-    }
-
-    posthog.capture(event, properties);
-  };
-
+  const capture = (_event: string, _properties?: Record<string, unknown>) => {};
   const identify = (
-    distinctId?: string,
-    properties?: Record<string, unknown>,
-  ) => {
-    if (!isPostHogEnabled) {
-      return;
-    }
-
-    posthog.identify(distinctId, properties);
-  };
-
-  return {
-    capture,
-    identify,
-  };
+    _distinctId?: string,
+    _properties?: Record<string, unknown>,
+  ) => {};
+  return { capture, identify };
 }
 
-// For server-side tracking
-const analytics =
-  process.env.JITSU_HOST && process.env.JITSU_WRITE_KEY
-    ? jitsuAnalytics({
-        host: process.env.JITSU_HOST,
-        writeKey: process.env.JITSU_WRITE_KEY,
-      })
-    : emptyAnalytics;
-
-export const identifyUser = (userId: string) => analytics.identify(userId);
-export const trackAnalytics = (args: AnalyticsEvents) => analytics.track(args);
+export const identifyUser = async (_userId: string) => {};
+export const trackAnalytics = async (_args: AnalyticsEvents) => {};

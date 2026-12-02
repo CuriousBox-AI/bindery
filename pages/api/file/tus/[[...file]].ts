@@ -1,8 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { getLimits } from "@/ee/limits/server";
-import { MultiRegionS3Store } from "@/ee/features/storage/s3-store";
+import { createTusS3Store } from "@/lib/storage/tus-s3-store";
 import { CopyObjectCommand } from "@aws-sdk/client-s3";
 import { Server } from "@tus/server";
 import { getServerSession } from "next-auth/next";
@@ -33,13 +31,11 @@ const locker = new RedisLocker({
   redisClient: lockerRedisClient,
 });
 
-const FREE_PLAN = "free";
-const FREE_TRIAL_PLAN = "free+drtrial";
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 type TusErrorResponse = { status_code: number; body: string };
 
 type TusAuthenticatedRequest = NextApiRequest & {
-  papermarkUserId?: string;
+  binderyUserId?: string;
 };
 
 const tusServer = new Server({
@@ -48,7 +44,7 @@ const tusServer = new Server({
   maxSize: 1024 * 1024 * 1024 * 2, // 2 GiB
   respectForwardedHeaders: true,
   locker,
-  datastore: new MultiRegionS3Store(),
+  datastore: createTusS3Store(),
   namingFunction(req, metadata) {
     const { teamId, fileName } = metadata as {
       teamId: string;
@@ -108,7 +104,7 @@ const tusServer = new Server({
     return { status_code: 500, body: "Internal Server Error" };
   },
   async onIncomingRequest(req, res, uploadId) {
-    const userId = (req as TusAuthenticatedRequest).papermarkUserId;
+    const userId = (req as TusAuthenticatedRequest).binderyUserId;
     if (!userId) {
       throw { status_code: 401, body: "Unauthorized" };
     }
@@ -145,7 +141,7 @@ const tusServer = new Server({
     }
   },
   async onUploadCreate(req, res, upload) {
-    const userId = (req as TusAuthenticatedRequest).papermarkUserId;
+    const userId = (req as TusAuthenticatedRequest).binderyUserId;
     if (!userId) {
       throw { status_code: 401, body: "Unauthorized" };
     }
@@ -168,37 +164,11 @@ const tusServer = new Server({
           },
         },
       },
-      select: {
-        plan: true,
-      },
+      select: { id: true },
     });
 
     if (!team) {
       throw { status_code: 403, body: "Unauthorized to access this team" };
-    }
-
-    const [limits, teamIsPaused] = await Promise.all([
-      getLimits({ teamId, userId }),
-      isTeamPausedById(teamId),
-    ]);
-
-    if (teamIsPaused) {
-      throw {
-        status_code: 403,
-        body: "Team is currently paused. New document uploads are not available.",
-      };
-    }
-
-    const documentLimit = limits.documents;
-    if (
-      typeof documentLimit === "number" &&
-      Number.isFinite(documentLimit) &&
-      limits.usage.documents >= documentLimit
-    ) {
-      throw {
-        status_code: 403,
-        body: "You have reached the team document limit",
-      };
     }
 
     const uploadSize = upload.size;
@@ -210,24 +180,7 @@ const tusServer = new Server({
       throw { status_code: 400, body: "Missing or invalid upload length" };
     }
 
-    const isFree = team.plan === FREE_PLAN || team.plan === FREE_TRIAL_PLAN;
-    const isTrial = team.plan.includes("drtrial");
-    const teamFileSizeLimitConfig: Parameters<typeof getFileSizeLimits>[0]["limits"] =
-      "fileSizeLimits" in limits &&
-      typeof limits.fileSizeLimits === "object" &&
-      limits.fileSizeLimits !== null
-        ? {
-            fileSizeLimits: limits.fileSizeLimits as Record<
-              string,
-              number | undefined
-            >,
-          }
-        : undefined;
-    const fileSizeLimits = getFileSizeLimits({
-      limits: teamFileSizeLimitConfig,
-      isFree,
-      isTrial,
-    });
+    const fileSizeLimits = getFileSizeLimits();
     const fileSizeLimitMb = getFileSizeLimit(contentType, fileSizeLimits);
     const fileSizeLimitBytes = fileSizeLimitMb * BYTES_PER_MEGABYTE;
 
@@ -305,7 +258,7 @@ export default async function handler(
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    (req as TusAuthenticatedRequest).papermarkUserId = userId;
+    (req as TusAuthenticatedRequest).binderyUserId = userId;
 
     return await tusServer.handle(req, res);
   } catch (error) {

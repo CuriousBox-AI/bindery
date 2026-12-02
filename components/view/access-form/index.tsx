@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
-import { Brand, CustomField, DataroomBrand, LinkType } from "@prisma/client";
+import { CustomField, LinkType } from "@prisma/client";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { stripTrailingPasswordWhitespace } from "@/lib/utils";
+import { SOURCE_CODE_URL } from "@/lib/constants";
 
 import { Button } from "@/components/ui/button";
 
@@ -39,26 +39,21 @@ export default function AccessForm({
   data,
   email,
   password,
-  brand,
   setData,
   onSubmitHandler,
   requireEmail,
   requirePassword,
   requireAgreement,
-  agreementId,
   agreementName,
   agreementContent,
   agreementContentType,
-  signingProvider,
   requireName,
   isLoading,
-  linkId,
   disableEditEmail,
   disableEditPassword,
   hideFooterOnAccessForm,
   linkType,
   customFields,
-  logoOnAccessForm,
   linkWelcomeMessage,
 }: {
   data: DEFAULT_ACCESS_FORM_TYPE;
@@ -66,7 +61,6 @@ export default function AccessForm({
   password?: string | null | undefined;
   setData: React.Dispatch<React.SetStateAction<DEFAULT_ACCESS_FORM_TYPE>>;
   onSubmitHandler: React.FormEventHandler<HTMLFormElement>;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
   requireEmail: boolean;
   requirePassword: boolean;
   requireAgreement?: boolean;
@@ -74,7 +68,6 @@ export default function AccessForm({
   agreementName?: string;
   agreementContent?: string;
   agreementContentType?: string;
-  signingProvider?: string;
   requireName?: boolean;
   isLoading: boolean;
   linkId?: string;
@@ -83,32 +76,15 @@ export default function AccessForm({
   hideFooterOnAccessForm?: boolean;
   linkType?: LinkType;
   customFields?: Partial<CustomField>[];
-  logoOnAccessForm?: boolean;
   linkWelcomeMessage?: string | null;
 }) {
   const [isEmailValid, setIsEmailValid] = useState(true);
   // Memoize the palette: expensive to compute and a new identity re-renders every theme consumer.
-  const accessFormTheme = useMemo(
-    () => createAccessFormTheme(brand?.accentColor),
-    [brand?.accentColor],
-  );
+  const accessFormTheme = useMemo(() => createAccessFormTheme(null), []);
   const { t } = useTranslation("access-form");
-  const resolvedBrandLogo = resolveBrandLogo(brand);
 
-  // The server only leaves this set when the override actually applies.
-  const customPrivacyPolicyUrl =
-    brand && "privacyPolicyUrl" in brand ? brand.privacyPolicyUrl : null;
-  const privacyPolicyUrl =
-    customPrivacyPolicyUrl ||
-    `${process.env.NEXT_PUBLIC_MARKETING_URL}/privacy`;
 
-  const isSigningAgreement =
-    signingProvider === "DOCUMENSO" || agreementContentType === "SIGNING";
-  const isAgreementLocked = Boolean(
-    requireAgreement && isSigningAgreement && data.hasConfirmedAgreement,
-  );
-  const lockEmailField = Boolean(disableEditEmail) || isAgreementLocked;
-  const lockNameField = isAgreementLocked;
+  const lockEmailField = Boolean(disableEditEmail);
   const lockPasswordField = Boolean(disableEditPassword);
 
   useEffect(() => {
@@ -182,24 +158,6 @@ export default function AccessForm({
           color: accessFormTheme.textColor,
         }}
       >
-        {/* Light Navbar */}
-        {logoOnAccessForm && resolvedBrandLogo.kind === "custom" ? (
-          <nav
-            className="w-full"
-            style={{
-              backgroundColor: brand?.brandColor || "black",
-            }}
-          >
-            <div className="flex h-16 items-center justify-start px-2 sm:px-6 lg:px-8">
-              <img
-                src={resolvedBrandLogo.src}
-                alt="Brand Logo"
-                className="h-16 w-auto object-contain"
-              />
-            </div>
-          </nav>
-        ) : null}
-
         <div className="flex flex-1 flex-col px-6 pb-12 pt-8 lg:px-8">
           <div className="sm:mx-auto sm:w-full sm:max-w-md">
             <h1
@@ -207,7 +165,6 @@ export default function AccessForm({
               style={{ color: accessFormTheme.textColor }}
             >
               {linkWelcomeMessage ||
-                (brand && "welcomeMessage" in brand && brand.welcomeMessage) ||
                 t("welcome.fallback", "Your action is requested to continue")}
             </h1>
           </div>
@@ -219,14 +176,11 @@ export default function AccessForm({
               translate="no"
             >
               {requireAgreement && agreementContent && requireName ? (
-                <NameSection
-                  {...{ data, setData, brand }}
-                  disableEditName={lockNameField}
-                />
+                <NameSection {...{ data, setData }} />
               ) : null}
               {requireEmail ? (
                 <EmailSection
-                  {...{ data, setData, brand }}
+                  {...{ data, setData }}
                   disableEditEmail={lockEmailField}
                   hideFooterOnAccessForm={hideFooterOnAccessForm}
                   onValidationChange={setIsEmailValid}
@@ -234,7 +188,7 @@ export default function AccessForm({
               ) : null}
               {requirePassword ? (
                 <PasswordSection
-                  {...{ data, setData, brand }}
+                  {...{ data, setData }}
                   disableEditPassword={lockPasswordField}
                 />
               ) : null}
@@ -243,21 +197,14 @@ export default function AccessForm({
                   fields={customFields}
                   data={data.customFields || {}}
                   setData={updateCustomFields}
-                  brand={brand}
                 />
               ) : null}
               {requireAgreement && agreementContent && agreementName ? (
                 <AgreementSection
-                  {...{ data, setData, brand }}
-                  agreementId={agreementId}
+                  {...{ data, setData }}
                   agreementContent={agreementContent}
                   agreementName={agreementName}
                   agreementContentType={agreementContentType}
-                  signingProvider={signingProvider}
-                  linkId={linkId}
-                  requireEmail={requireEmail}
-                  requireName={requireName}
-                  hideFooterOnAccessForm={hideFooterOnAccessForm}
                 />
               ) : null}
 
@@ -294,13 +241,13 @@ export default function AccessForm({
                     "This document is securely shared with you using",
                   )}{" "}
               <a
-                href="https://www.papermark.com"
+                href={SOURCE_CODE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium"
                 style={{ color: accessFormTheme.mutedTextColor }}
               >
-                {t("footer.papermark", "Papermark")}
+                {t("footer.bindery", "Bindery")}
               </a>
               .
             </p>
@@ -309,15 +256,14 @@ export default function AccessForm({
             className="text-center text-sm tracking-tight"
             style={{ color: accessFormTheme.subtleTextColor }}
           >
-            {t("footer.seeHowWeProtect", "See how we protect your data in our")}{" "}
             <a
-              href={privacyPolicyUrl}
+              href={SOURCE_CODE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-0.5"
               style={{ color: accessFormTheme.mutedTextColor }}
             >
-              <span>{t("footer.privacyPolicy", "Privacy Policy")}</span>
+              <span>{t("footer.sourceCode", "Source code")}</span>
               <ArrowUpRightIcon className="h-3 w-3" />
             </a>
           </p>

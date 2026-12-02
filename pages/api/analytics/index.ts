@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
+import { constructLinkUrl } from "@/lib/utils/link-url";
 import {
   getTotalDocumentDuration,
   getTotalLinkDuration,
   getTotalViewerDuration,
   getViewPageDuration,
-} from "@/lib/tinybird/pipes";
+} from "@/lib/analytics-store";
 import { CustomUser } from "@/lib/types";
 import { durationFormat } from "@/lib/utils";
 
@@ -72,8 +73,6 @@ export default async function handler(
       },
       select: {
         id: true,
-        plan: true,
-        pauseStartsAt: true,
         timezone: true,
       },
     });
@@ -90,24 +89,8 @@ export default async function handler(
     });
     if (denied) return;
 
-    // Get pause date filter if team is paused
-    const pauseStartsAt = team.pauseStartsAt;
     // Get team timezone for analytics display (defaults to UTC)
     const timezone = team.timezone || "Etc/UTC";
-
-    // Check if free plan user is trying to access data beyond 30 days
-    if (interval === "custom" && team.plan.includes("free")) {
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      thirtyDaysAgo.setHours(0, 0, 0, 0);
-
-      // For custom range, check the provided start date
-      if (startStr && new Date(startStr) < thirtyDaysAgo) {
-        return res.status(401).json({
-          error: "Free plan users can only access data from the last 30 days",
-        });
-      }
-    }
 
     // get the start date for the interval
     const now = new Date();
@@ -273,9 +256,6 @@ export default async function handler(
           select: {
             id: true,
             name: true,
-            slug: true,
-            domainSlug: true,
-            domainId: true,
             documentId: true,
             _count: {
               select: {
@@ -346,16 +326,14 @@ export default async function handler(
                   avgDuration = durationFormat(avgDurationMs);
                 }
               } catch (error) {
-                console.error("Error fetching Tinybird data:", error);
+                console.error("Error fetching analytics data:", error);
               }
             }
 
             return {
               id: link.id,
               name: link.name || `Link #${link.id.slice(-5)}`,
-              url: link.domainId
-                ? `https://${link.domainSlug}/${link.slug}`
-                : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`,
+              url: constructLinkUrl(link),
               documentName: link.document?.name || "Unknown",
               documentId: link.documentId,
               views: link._count.views,
@@ -435,7 +413,7 @@ export default async function handler(
                 avgDuration = durationFormat(avgDurationMs);
               }
             } catch (error) {
-              console.error("Error fetching Tinybird data:", error);
+              console.error("Error fetching analytics data:", error);
             }
 
             return {
@@ -452,16 +430,7 @@ export default async function handler(
       }
 
       case "visitors": {
-        // Build interval filter that respects pause date
-        // Use the earlier of endDate or pauseStartsAt as the effective upper bound
-        const effectiveVisitorsEndDate =
-          pauseStartsAt && pauseStartsAt < endDate ? pauseStartsAt : endDate;
-        const visitorsIntervalFilter: any = {
-          gte: startDate,
-          ...(pauseStartsAt && pauseStartsAt < endDate
-            ? { lt: effectiveVisitorsEndDate }
-            : { lte: effectiveVisitorsEndDate }),
-        };
+        const visitorsIntervalFilter = { gte: startDate, lte: endDate };
 
         const viewers = await prisma.viewer.findMany({
           where: {
@@ -488,20 +457,6 @@ export default async function handler(
           },
         });
 
-        // Count hidden views from pause (clamp pauseStartsAt to startDate if it's earlier)
-        const hiddenFromPause = pauseStartsAt
-          ? await prisma.view.count({
-              where: {
-                teamId,
-                viewedAt: {
-                  gte: pauseStartsAt < startDate ? startDate : pauseStartsAt,
-                  lte: endDate,
-                },
-                isArchived: false,
-                viewType: "DOCUMENT_VIEW",
-              },
-            })
-          : 0;
 
         // Transform the data to match the table requirements
         const transformedVisitors = await Promise.all(
@@ -526,7 +481,7 @@ export default async function handler(
                 totalDuration = durationData.data[0].sum_duration;
               }
             } catch (error) {
-              console.error("Error fetching Tinybird data:", error);
+              console.error("Error fetching analytics data:", error);
             }
 
             // Get the name from the most recent view that has a name
@@ -549,21 +504,11 @@ export default async function handler(
 
         return res.status(200).json({
           visitors: transformedVisitors,
-          hiddenFromPause,
         });
       }
 
       case "views": {
-        // Build interval filter that respects pause date
-        // Use the earlier of endDate or pauseStartsAt as the effective upper bound
-        const effectiveViewsEndDate =
-          pauseStartsAt && pauseStartsAt < endDate ? pauseStartsAt : endDate;
-        const viewsIntervalFilter: any = {
-          gte: startDate,
-          ...(pauseStartsAt && pauseStartsAt < endDate
-            ? { lt: effectiveViewsEndDate }
-            : { lte: effectiveViewsEndDate }),
-        };
+        const viewsIntervalFilter = { gte: startDate, lte: endDate };
 
         const views = await prisma.view.findMany({
           where: {
@@ -601,20 +546,6 @@ export default async function handler(
           },
         });
 
-        // Count hidden views from pause (clamp pauseStartsAt to startDate if it's earlier)
-        const hiddenFromPause = pauseStartsAt
-          ? await prisma.view.count({
-              where: {
-                teamId,
-                viewedAt: {
-                  gte: pauseStartsAt < startDate ? startDate : pauseStartsAt,
-                  lte: endDate,
-                },
-                isArchived: false,
-                viewType: "DOCUMENT_VIEW",
-              },
-            })
-          : 0;
 
         // Transform the data to match the table requirements
         const transformedViews = await Promise.all(
@@ -647,7 +578,7 @@ export default async function handler(
                     : 0;
                 }
               } catch (error) {
-                console.error("Error fetching Tinybird data:", error);
+                console.error("Error fetching analytics data:", error);
               }
             }
 
@@ -670,8 +601,7 @@ export default async function handler(
 
         return res.status(200).json({
           views: transformedViews,
-          hiddenFromPause,
-        });
+                  });
       }
 
       default: {

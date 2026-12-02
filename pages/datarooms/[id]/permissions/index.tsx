@@ -1,20 +1,14 @@
-import { useRouter } from "next/router";
-
 import dynamic from "next/dynamic";
 
 import { useEffect, useRef, useState } from "react";
 
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
 import {
   CircleHelpIcon,
   FileSpreadsheetIcon,
   MoreHorizontalIcon,
   PlusIcon,
-  SendIcon,
 } from "lucide-react";
 
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroom, useDataroomLinks } from "@/lib/swr/use-dataroom";
 
 import AppLayout from "@/components/layouts/app";
@@ -39,16 +33,9 @@ const BulkImportLinksModal = dynamic(
 );
 
 export default function DataroomLinksPage() {
-  const router = useRouter();
   const { dataroom } = useDataroom();
   const { links, loading: linksLoading } = useDataroomLinks();
-  const { isDatarooms, isDataroomsPlus, isTrial } = usePlan();
-  const { isFeatureEnabled } = useFeatureFlags();
-  const canInviteViewers =
-    isDataroomsPlus ||
-    ((isDatarooms || isTrial) && isFeatureEnabled("dataroomInvitations"));
   const [isLinkSheetOpen, setIsLinkSheetOpen] = useState(false);
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // First-time experience: when the data room has no links yet, auto-open the
@@ -84,23 +71,14 @@ export default function DataroomLinksPage() {
             <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
               Share your data room with access controls.
               <BadgeTooltip
-                linkText="Learn more"
                 content="Configure access controls for data room links."
                 key="links"
-                link="https://www.papermark.com/help/category/links"
               >
                 <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
               </BadgeTooltip>
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsInviteModalOpen(true)}
-            >
-              <SendIcon className="h-4 w-4" />
-              Invite via email
-            </Button>
             <Button onClick={() => setIsLinkSheetOpen(true)}>
               <PlusIcon className="h-4 w-4" />
               Create link
@@ -164,15 +142,6 @@ export default function DataroomLinksPage() {
         setIsOpen={setIsBulkImportOpen}
         targetType="DATAROOM"
         targetId={dataroom.id}
-      />
-
-      <InviteViewersModal
-        open={isInviteModalOpen}
-        setOpen={setIsInviteModalOpen}
-        dataroomId={dataroom.id}
-        dataroomName={dataroom.name}
-        canSend={canInviteViewers}
-        onSuccess={() => router.push(`/datarooms/${dataroom.id}/participants`)}
       />
     </AppLayout>
   );

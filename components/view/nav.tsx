@@ -1,19 +1,14 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 
-import { useViewerChatSafe } from "@/ee/features/ai/components/viewer-chat-provider";
-import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
-import { useConversationSidebarSafe } from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
-import { Brand, DataroomBrand } from "@prisma/client";
 import {
   ArrowUpRight,
   BadgeInfoIcon,
   Download,
   Maximize,
   Minimize,
-  Slash,
   ZoomInIcon,
   ZoomOutIcon,
 } from "lucide-react";
@@ -21,8 +16,6 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import { createAdaptiveSurfacePalette } from "@/lib/utils/create-adaptive-surface-palette";
-import { determineTextColor } from "@/lib/utils/determine-text-color";
 import { downloadFromLinkEndpoint } from "@/lib/utils/download-document";
 
 import {
@@ -41,18 +34,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-import PapermarkSparkle from "../shared/icons/papermark-sparkle";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
 } from "../ui/breadcrumb";
 import { Button } from "../ui/button";
 import { AnnotationToggle } from "./annotations/annotation-toggle";
-import { ConversationSidebar } from "./conversations/sidebar";
 import ReportForm from "./report-form";
 
 export type TNavData = {
@@ -61,14 +50,12 @@ export type TNavData = {
   documentName?: string;
   dataroomName?: string;
   allowDownload?: boolean;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
   isDataroom?: boolean;
   viewId?: string;
   viewerId?: string;
   isMobile?: boolean;
   isPreview?: boolean;
   dataroomId?: string;
-  conversationsEnabled?: boolean;
   isTeamMember?: boolean;
   annotationsEnabled?: boolean;
   hasAnnotations?: boolean;
@@ -90,7 +77,7 @@ export default function Nav({
   hidePageCount,
 }: {
   navData: TNavData;
-  type?: "pdf" | "notion" | "sheet";
+  type?: "pdf" | "sheet";
   pageNumber?: number;
   numPages?: number;
   embeddedLinks?: string[];
@@ -105,32 +92,14 @@ export default function Nav({
   const asPath = router.asPath;
   const { previewToken, preview } = router.query;
 
-  // Get chat context to adjust navbar when chat is open
-  const chatContext = useViewerChatSafe();
-  const isChatOpen = chatContext?.isOpen && chatContext?.isEnabled;
-
-  // Read the Q&A sidebar's open state from the same context that drives the
-  // content padding (ConversationSidebarLayout). Using this instead of the
-  // local `showConversations` keeps the navbar's counter-margin in lockstep
-  // with the padding — both flip in one commit — so the navbar doesn't jump
-  // while the panel opens/closes.
-  const conversationSidebar = useConversationSidebarSafe();
-  const isConversationSidebarOpen = !!conversationSidebar?.isOpen;
-
   const {
     linkId,
     allowDownload,
-    brand,
     isDataroom,
     viewId,
-    viewerId,
     isMobile,
     isPreview,
     documentId,
-    documentName,
-    dataroomId,
-    dataroomName,
-    conversationsEnabled,
     isTeamMember,
     annotationsEnabled,
     hasAnnotations,
@@ -139,58 +108,7 @@ export default function Nav({
   } = navData;
 
   const { t } = useTranslation("viewer");
-  const [showConversations, setShowConversations] = useState(false);
-  const brandColor = brand?.brandColor || "black";
-  const navColorPalette = createAdaptiveSurfacePalette(brandColor);
-  const resolvedBrandLogo = resolveBrandLogo(brand);
-  const renderBrandLogo = () => {
-    switch (resolvedBrandLogo.kind) {
-      case "custom":
-        return (
-          <img
-            className="h-10 w-28 object-contain sm:h-12 sm:w-32"
-            src={resolvedBrandLogo.src}
-            alt="Logo"
-          />
-        );
-      case "papermark":
-        return (
-          <Link
-            href={`https://www.papermark.com?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
-            target="_blank"
-            className="text-2xl font-bold tracking-tighter"
-            style={{ color: navColorPalette.textColor }}
-          >
-            Papermark
-          </Link>
-        );
-      case "none":
-        return null;
-      default: {
-        const _exhaustive: never = resolvedBrandLogo;
-        return _exhaustive;
-      }
-    }
-  };
-
-  const ctaLabel = (brand as { ctaLabel?: string | null } | null | undefined)
-    ?.ctaLabel;
-  const ctaUrlRaw = (brand as { ctaUrl?: string | null } | null | undefined)
-    ?.ctaUrl;
-  const accentButtonColor = (
-    brand as { accentButtonColor?: string | null } | null | undefined
-  )?.accentButtonColor;
-  const safeCtaUrl = (() => {
-    if (!ctaUrlRaw) return null;
-    try {
-      const url = new URL(ctaUrlRaw);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-      return url.toString();
-    } catch {
-      return null;
-    }
-  })();
-  const showCta = !!ctaLabel && !!safeCtaUrl;
+  const navTextColor = "#ffffff";
 
   // Extract the dataroom path from the URL
   // This regex captures everything before "/d/" in the path
@@ -207,7 +125,7 @@ export default function Nav({
       );
       return;
     }
-    if (!allowDownload || type === "notion") return;
+    if (!allowDownload) return;
 
     // The server only produces a buffered binary response (which is when this
     // fallback is consulted) for watermarked PDFs today, but other viewers
@@ -237,67 +155,23 @@ export default function Nav({
     });
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Toggle conversations with 'c' key
-      if (
-        e.key === "c" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        isDataroom &&
-        conversationsEnabled &&
-        !showConversations // if conversations are already open, don't toggle them
-      ) {
-        e.preventDefault();
-        setShowConversations((prev) => !prev);
-      }
-
-      if (e.key === "Escape" && showConversations) {
-        e.preventDefault();
-        setShowConversations(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDataroom, conversationsEnabled, showConversations]);
-
   return (
     <nav
       data-viewer-top-bar
       className="transition-[margin] duration-300 ease-in-out"
-      style={{
-        backgroundColor: brandColor,
-        // The chat / Q&A panel shifts the content by padding the parent
-        // (transition-all duration-300). We cancel that padding with a
-        // matching-easing negative margin so the navbar stays full-width and
-        // visually static instead of jumping while the transition runs.
-        marginRight:
-          isChatOpen || isConversationSidebarOpen ? "-400px" : undefined,
-      }}
+      style={{ backgroundColor: "black" }}
     >
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 z-[80]"
         style={{
           height: "env(safe-area-inset-top, 0px)",
-          backgroundColor: brandColor,
+          backgroundColor: "black",
         }}
       />
       <div className="mx-auto px-2 sm:px-6 lg:px-8">
         <div className="relative flex h-16 items-center justify-between">
           <div className="flex flex-1 items-center justify-start">
-            {/* Without a logo the slot must not reserve its width, or a ghost
-                spacer pushes the breadcrumb off the left edge. */}
-            <div
-              className={cn(
-                "relative flex h-16 flex-shrink-0 items-center",
-                resolvedBrandLogo.kind !== "none" && "w-36",
-              )}
-            >
-              {renderBrandLogo()}
-            </div>
             {isDataroom ? (
               <Breadcrumb className="ml-6">
                 <BreadcrumbList>
@@ -306,48 +180,17 @@ export default function Nav({
                       className="cursor-pointer underline underline-offset-4 hover:font-medium"
                       href={`${dataroomPath}${isPreview ? "?previewToken=" + previewToken + "&preview=" + preview : ""}`}
                       style={{
-                        color: navColorPalette.textColor,
+                        color: navTextColor,
                       }}
                     >
                       {t("nav.home", "Home")}
                     </BreadcrumbLink>
                   </BreadcrumbItem>
-                  {type === "notion" ? (
-                    <>
-                      <BreadcrumbSeparator>
-                        <Slash />
-                      </BreadcrumbSeparator>
-                      <div id="view-breadcrump-portal"></div>
-                    </>
-                  ) : null}
-                </BreadcrumbList>
-              </Breadcrumb>
-            ) : type === "notion" ? (
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <div id="view-breadcrump-portal"></div>
                 </BreadcrumbList>
               </Breadcrumb>
             ) : null}
           </div>
           <div className="absolute inset-y-0 right-0 flex items-center space-x-2 pr-2 sm:static sm:inset-auto sm:ml-6 sm:space-x-4 sm:pr-0">
-            {showCta && (
-              <a
-                href={safeCtaUrl!}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-8 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors hover:opacity-90 sm:h-10"
-                style={{
-                  backgroundColor:
-                    accentButtonColor || brand?.brandColor || "#111827",
-                  color: determineTextColor(
-                    accentButtonColor || brand?.brandColor || "#111827",
-                  ),
-                }}
-              >
-                {ctaLabel}
-              </a>
-            )}
             {isTeamMember && (
               <TooltipProvider delayDuration={100}>
                 <Tooltip>
@@ -369,15 +212,6 @@ export default function Nav({
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-            )}
-            {/* Conversation toggle button for dataroom documents */}
-            {isDataroom && conversationsEnabled && (
-              <Button
-                onClick={() => setShowConversations(!showConversations)}
-                className="bg-gray-900 text-white hover:bg-gray-900/80"
-              >
-                {t("nav.viewQA", "View Q&A")}
-              </Button>
             )}
             {/* Annotations toggle button */}
             {onToggleAnnotations && annotationsFeatureEnabled && (
@@ -565,21 +399,6 @@ export default function Nav({
           </div>
         </div>
       </div>
-      {isDataroom && conversationsEnabled ? (
-        <ConversationSidebar
-          dataroomId={dataroomId}
-          documentId={documentId}
-          documentName={documentName}
-          dataroomName={dataroomName}
-          pageNumber={pageNumber}
-          viewId={viewId || ""}
-          viewerId={viewerId}
-          linkId={linkId!}
-          isEnabled={true}
-          isOpen={showConversations}
-          onOpenChange={setShowConversations}
-        />
-      ) : null}
     </nav>
   );
 }

@@ -1,6 +1,6 @@
 import DataroomDigestNotification from "@/components/emails/dataroom-digest-notification";
 
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 export const sendDataroomDigestNotification = async ({
   dataroomName,
@@ -39,8 +39,6 @@ export const sendDataroomDigestNotification = async ({
         preferencesUrl,
         frequency,
       }),
-      test: process.env.NODE_ENV === "development",
-      system: true,
       unsubscribeUrl: preferencesUrl,
     });
   } catch (e) {

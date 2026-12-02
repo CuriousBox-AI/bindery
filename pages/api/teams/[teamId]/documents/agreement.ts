@@ -1,16 +1,12 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { tasks } from "@trigger.dev/sdk";
-
 import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import type { convertFilesToPdfTask } from "@/ee/features/conversions/lib/trigger/convert-files";
-import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
+import { enqueueDocumentProcessing } from "@/lib/jobs/documents";
 import { CustomUser } from "@/lib/types";
 import { getExtension, log, serializeFileSize } from "@/lib/utils";
-import { conversionQueueName } from "@/lib/utils/trigger-utils";
 import { documentUploadSchema } from "@/lib/zod/url-validation";
 
 import { authOptions } from "../../../auth/[...nextauth]";
@@ -70,7 +66,7 @@ export default async function handle(
             },
           },
         },
-        select: { plan: true },
+        select: { id: true },
       });
 
       if (!team) {
@@ -132,50 +128,13 @@ export default async function handle(
         },
       });
 
-      const isDownloadOnlyByExtension =
-        /\.(log|err|prj|jgw|tif|tiff|ecw|bak)$/i.test(name);
-
-      if (type === "docs" && !isDownloadOnlyByExtension) {
-        await tasks.trigger<typeof convertFilesToPdfTask>(
-          "convert-files-to-pdf",
-          {
-            documentId: document.id,
-            documentVersionId: document.versions[0].id,
-            teamId,
-          },
-          {
-            idempotencyKey: `${teamId}-${document.versions[0].id}-docs`,
-            tags: [
-              `team_${teamId}`,
-              `document_${document.id}`,
-              `version:${document.versions[0].id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
-
-      if (type === "pdf") {
-        await convertPdfToImageRoute.trigger(
-          {
-            documentId: document.id,
-            documentVersionId: document.versions[0].id,
-            teamId,
-            // docId: fileUrl.split("/")[1],
-          },
-          {
-            idempotencyKey: `${teamId}-${document.versions[0].id}`,
-            tags: [
-              `team_${teamId}`,
-              `document_${document.id}`,
-              `version:${document.versions[0].id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
+      await enqueueDocumentProcessing({
+        documentId: document.id,
+        documentVersionId: document.versions[0].id,
+        teamId,
+        type,
+        contentType,
+      });
 
       return res.status(201).json(serializeFileSize(document));
     } catch (error) {

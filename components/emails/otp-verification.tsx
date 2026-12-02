@@ -1,13 +1,11 @@
 import React from "react";
 
-import type { ResolvedBrandLogo } from "@/ee/features/branding/lib/brand-logo";
 import {
   Body,
   Container,
   Head,
   Hr,
   Html,
-  Img,
   Link,
   Section,
   Tailwind,
@@ -18,38 +16,17 @@ export default function OtpEmailVerification({
   email = "test@example.co",
   code = "123456",
   isDataroom = false,
-  logo = { kind: "papermark" },
 }: {
   email: string;
   code: string;
   isDataroom: boolean;
-  logo?: ResolvedBrandLogo;
 }) {
   const resourceLabel = isDataroom ? "dataroom" : "document";
-  const logoSection = (() => {
-    switch (logo.kind) {
-      case "custom":
-        return (
-          <Section className="mt-8">
-            <Img src={logo.src} alt="Logo" width="120" height="36" />
-          </Section>
-        );
-      case "papermark":
-        return (
-          <Section className="mt-8">
-            <Text className="text-2xl font-bold tracking-tighter">
-              Papermark
-            </Text>
-          </Section>
-        );
-      case "none":
-        return null;
-      default: {
-        const _exhaustive: never = logo;
-        return _exhaustive;
-      }
-    }
-  })();
+  const logoSection = (
+    <Section className="mt-8">
+      <Text className="text-2xl font-bold tracking-tighter">Bindery</Text>
+    </Section>
+  );
 
   return (
     <Html>
@@ -63,7 +40,7 @@ export default function OtpEmailVerification({
             </Text>
             <Text className="text-sm leading-6 text-neutral-600">
               A verification code was requested to view the {resourceLabel}{" "}
-              shared with you on Papermark. Use this code to continue:
+              shared with you on Bindery. Use this code to continue:
             </Text>
             <Section className="my-6">
               <Text
@@ -88,11 +65,7 @@ export default function OtpEmailVerification({
             <Hr className="my-6" />
             <Section className="text-gray-400">
               <Text className="text-xs text-neutral-500">
-                Papermark, Inc.
-                <br />
-                1111B S Governors Ave #28117
-                <br />
-                Dover, DE 19904
+                Sent by Bindery
               </Text>
             </Section>
           </Container>

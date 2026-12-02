@@ -3,12 +3,8 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import WorkflowAccessView from "@/ee/features/workflows/components/workflow-access-view";
-import { Brand, DataroomBrand, DataroomDocument } from "@prisma/client";
 import Cookies from "js-cookie";
 import { useSession } from "next-auth/react";
-import { ExtendedRecordMap } from "notion-types";
-import { parsePageId } from "notion-utils";
 import z from "zod";
 
 import { fetchLinkDataById } from "@/lib/api/links/link-data";
@@ -18,18 +14,7 @@ import {
   type ViewerI18nPageProps,
   buildViewerI18nPageProps,
 } from "@/lib/i18n/viewer-page-props";
-import notion from "@/lib/notion";
-import {
-  addSignedUrls,
-  fetchMissingPageReferences,
-  normalizeRecordMap,
-} from "@/lib/notion/utils";
-import {
-  CustomUser,
-  LinkWithDataroom,
-  LinkWithDocument,
-  NotionTheme,
-} from "@/lib/types";
+import { CustomUser, LinkWithDataroom, LinkWithDocument } from "@/lib/types";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import CustomMetaTag from "@/components/view/custom-metatag";
@@ -41,29 +26,15 @@ import { ViewerNotFound } from "@/components/view/viewer-not-found";
 type DocumentLinkData = {
   linkType: "DOCUMENT_LINK";
   link: LinkWithDocument;
-  brand: Brand | null;
 };
 
 type DataroomLinkData = {
   linkType: "DATAROOM_LINK";
   link: LinkWithDataroom;
-  brand: DataroomBrand | null;
-};
-
-type WorkflowLinkData = {
-  linkType: "WORKFLOW_LINK";
-  entryLinkId: string;
-  brand: Brand | null;
 };
 
 export interface ViewPageProps extends Partial<ViewerI18nPageProps> {
-  frozen?: boolean;
-  linkData: DocumentLinkData | DataroomLinkData | WorkflowLinkData;
-  notionData: {
-    rootNotionPageId: string | null;
-    recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null;
-  };
+  linkData: DocumentLinkData | DataroomLinkData;
   meta: {
     enableCustomMetatag: boolean;
     metaTitle: string | null;
@@ -74,9 +45,7 @@ export interface ViewPageProps extends Partial<ViewerI18nPageProps> {
   };
   showPoweredByBanner: boolean;
   showAccountCreationSlide: boolean;
-  useAdvancedExcelViewer: boolean;
   hideFooterOnAccessForm: boolean;
-  logoOnAccessForm: boolean;
   dataroomIndexEnabled?: boolean;
   annotationsEnabled?: boolean;
   textSelectionEnabled?: boolean;
@@ -92,22 +61,13 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
     // which can be blocked by Vercel's edge protection (403 errors)
     const result = await fetchLinkDataById({ linkId });
 
-    if (result.status === "frozen") {
-      return {
-        props: {
-          frozen: true,
-        },
-        revalidate: 10,
-      };
-    }
-
     if (result.status !== "ok") {
       return {
         notFound: true,
       };
     }
 
-    const { linkType, link, brand, publicMeta } = result;
+    const { linkType, link, publicMeta } = result;
 
     if (!linkType) {
       return {
@@ -115,43 +75,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
       };
     }
 
-    // Pre-resolve viewer i18n props (default locale + bundles) so every
-    // return path below ships them. Brand may be null for workflow links —
-    // helper falls back to English in that case.
-    const i18nProps = await buildViewerI18nPageProps(brand as any);
-
-    // Handle workflow links - minimal props needed
-    if (linkType === "WORKFLOW_LINK") {
-      return {
-        props: {
-          linkData: {
-            linkType: "WORKFLOW_LINK",
-            entryLinkId: linkId,
-            brand: brand || null,
-          },
-          notionData: {
-            rootNotionPageId: null,
-            recordMap: null,
-            theme: null,
-          },
-          meta: {
-            enableCustomMetatag: publicMeta.enableCustomMetatag,
-            metaTitle: publicMeta.metaTitle,
-            metaDescription: publicMeta.metaDescription,
-            metaImage: publicMeta.metaImage,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
-            metaFavicon: publicMeta.metaFavicon,
-          },
-          showPoweredByBanner: false,
-          showAccountCreationSlide: false,
-          useAdvancedExcelViewer: false,
-          hideFooterOnAccessForm: false,
-          logoOnAccessForm: false,
-          ...i18nProps,
-        },
-        revalidate: 60,
-      };
-    }
+    const i18nProps = await buildViewerI18nPageProps(null);
 
     if (!link) {
       return {
@@ -161,51 +85,22 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
 
     // Manage the data for the document link
     if (linkType === "DOCUMENT_LINK") {
-      let pageId = null;
-      let recordMap = null;
-      let theme = null;
+      const {
+        type: _type,
+        file: _file,
+        ...versionWithoutTypeAndFile
+      } = link.document.versions[0];
 
-      const { type, file, ...versionWithoutTypeAndFile } =
-        link.document.versions[0];
-
-      if (type === "notion") {
-        try {
-          theme = new URL(file).searchParams.get("mode");
-          const notionPageId = parsePageId(file, { uuid: false });
-          if (!notionPageId) {
-            return { notFound: true };
-          }
-
-          pageId = notionPageId;
-          recordMap = await notion.getPage(pageId, { signFileUrls: false });
-          // Fetch missing page references that are embedded in rich text (e.g., table cells with multiple page links)
-          await fetchMissingPageReferences(recordMap);
-          // Normalize double-nested block structures from the Notion API
-          normalizeRecordMap(recordMap);
-          await addSignedUrls({ recordMap });
-        } catch (notionError) {
-          const message =
-            notionError instanceof Error
-              ? notionError.message
-              : String(notionError);
-          console.error("Notion API error:", message);
-          // Return a temporary error page instead of 404
-          return {
-            props: { notionError: true },
-            revalidate: 30,
-          };
-        }
-      }
-
-      const { team, teamId, advancedExcelEnabled, ...linkDocument } =
-        link.document;
-      const teamPlan = team?.plan || "free";
+      const {
+        team: _team,
+        teamId,
+        ...linkDocument
+      } = link.document;
 
       // Check feature flags for document links
       const featureFlags = await getFeatureFlags({ teamId });
       const annotationsEnabled = featureFlags.annotations;
       const textSelectionEnabled = featureFlags.textSelection;
-      const logoOnAccessFormEnabled = featureFlags.logoOnAccessForm;
       const hideFooterOnAccessFormEnabled = featureFlags.hideFooterOnAccessForm;
 
       return {
@@ -220,12 +115,6 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
                 versions: [versionWithoutTypeAndFile],
               },
             },
-            brand,
-          },
-          notionData: {
-            rootNotionPageId: null, // do not pass rootNotionPageId to the client
-            recordMap,
-            theme,
           },
           meta: {
             enableCustomMetatag: publicMeta.enableCustomMetatag,
@@ -233,18 +122,16 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
           },
-          showPoweredByBanner: link.showBanner || teamPlan === "free",
-          showAccountCreationSlide: link.showBanner || teamPlan === "free",
-          useAdvancedExcelViewer: advancedExcelEnabled,
+          showPoweredByBanner: false,
+          showAccountCreationSlide: false,
           hideFooterOnAccessForm: hideFooterOnAccessFormEnabled,
-          logoOnAccessForm: logoOnAccessFormEnabled,
           annotationsEnabled,
           textSelectionEnabled,
           ...i18nProps,
         },
-        revalidate: brand || recordMap ? 10 : 60,
+        revalidate: 60,
       };
     }
 
@@ -281,7 +168,6 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
         result.dataroomIndexEnabledForViewer ?? false;
       const annotationsEnabled = featureFlags.annotations;
       const textSelectionEnabled = featureFlags.textSelection;
-      const logoOnAccessFormEnabled = featureFlags.logoOnAccessForm;
       const hideFooterOnAccessFormEnabled = featureFlags.hideFooterOnAccessForm;
 
       const lastUpdatedAt = link.dataroom.documents.reduce(
@@ -307,7 +193,6 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
                 lastUpdatedAt: lastUpdatedAt,
               },
             },
-            brand,
           },
           meta: {
             enableCustomMetatag: publicMeta.enableCustomMetatag,
@@ -315,13 +200,11 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
           },
           showPoweredByBanner: false,
           showAccountCreationSlide: false,
-          useAdvancedExcelViewer: false, // INFO: this is managed in the API route
           hideFooterOnAccessForm: hideFooterOnAccessFormEnabled,
-          logoOnAccessForm: logoOnAccessFormEnabled,
           dataroomIndexEnabled,
           annotationsEnabled,
           textSelectionEnabled,
@@ -345,21 +228,16 @@ export async function getStaticPaths() {
 }
 
 function ViewPageInner({
-  frozen,
   linkData,
-  notionData,
   meta,
   showPoweredByBanner,
   showAccountCreationSlide,
-  useAdvancedExcelViewer,
   hideFooterOnAccessForm,
-  logoOnAccessForm,
   dataroomIndexEnabled,
   annotationsEnabled,
   textSelectionEnabled,
   error,
-  notionError,
-}: ViewPageProps & { error?: boolean; notionError?: boolean }) {
+}: ViewPageProps & { error?: boolean }) {
   const router = useRouter();
   const { data: session, status } = useSession();
   const [storedToken, setStoredToken] = useState<string | undefined>(undefined);
@@ -371,7 +249,7 @@ function ViewPageInner({
     const cookieToken =
       Cookies.get("pm_vft") ||
       Cookies.get(`pm_drs_flag_${router.query.linkId}`);
-    const storedEmail = window.localStorage.getItem("papermark.email");
+    const storedEmail = window.localStorage.getItem("bindery.email");
     if (cookieToken) {
       setStoredToken(cookieToken);
       if (storedEmail) {
@@ -388,16 +266,8 @@ function ViewPageInner({
     );
   }
 
-  if (frozen) {
-    return <ViewerNotFound reason="dataroomClosed" />;
-  }
-
   if (error) {
     return <ViewerNotFound reason="loadErrorRefresh" />;
-  }
-
-  if (notionError) {
-    return <ViewerNotFound reason="loadErrorRetry" />;
   }
 
   const {
@@ -414,28 +284,9 @@ function ViewPageInner({
   const disableEditPassword = !!disableEditEmail && !!urlPasscode;
   const { linkType } = linkData;
 
-  // Render workflow access view for WORKFLOW_LINK
-  if (linkType === "WORKFLOW_LINK") {
-    const { entryLinkId, brand } = linkData as WorkflowLinkData;
-
-    return (
-      <>
-        <CustomMetaTag
-          favicon={meta.metaFavicon}
-          enableBranding={false}
-          title="Access Workflow | Powered by Papermark"
-          description={null}
-          imageUrl={null}
-          url={meta.metaUrl ?? ""}
-        />
-        <WorkflowAccessView entryLinkId={entryLinkId} brand={brand} />
-      </>
-    );
-  }
-
   // Render the document view for DOCUMENT_LINK
   if (linkType === "DOCUMENT_LINK") {
-    const { link, brand } = linkData as DocumentLinkData;
+    const { link } = linkData as DocumentLinkData;
 
     if (!linkData || status === "loading" || router.isFallback) {
       return (
@@ -443,9 +294,7 @@ function ViewPageInner({
           <CustomMetaTag
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
-            title={
-              meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
-            }
+            title={meta.metaTitle ?? `${link?.document?.name}`}
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
             url={meta.metaUrl ?? ""}
@@ -483,9 +332,7 @@ function ViewPageInner({
         <CustomMetaTag
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
-          title={
-            meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
-          }
+          title={meta.metaTitle ?? `${link?.document?.name}`}
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
           url={meta.metaUrl ?? ""}
@@ -495,17 +342,13 @@ function ViewPageInner({
           userEmail={verifiedEmail ?? storedEmail ?? userEmail}
           userId={userId}
           isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-          notionData={notionData}
-          brand={brand}
           showPoweredByBanner={showPoweredByBanner}
           showAccountCreationSlide={showAccountCreationSlide}
-          useAdvancedExcelViewer={useAdvancedExcelViewer}
           previewToken={previewToken}
           disableEditEmail={!!disableEditEmail}
           urlPasscode={urlPasscode}
           disableEditPassword={disableEditPassword}
           hideFooterOnAccessForm={hideFooterOnAccessForm}
-          logoOnAccessForm={logoOnAccessForm}
           token={storedToken}
           verifiedEmail={verifiedEmail}
           annotationsEnabled={annotationsEnabled}
@@ -517,7 +360,7 @@ function ViewPageInner({
 
   // Render the dataroom view for DATAROOM_LINK
   if (linkType === "DATAROOM_LINK") {
-    const { link, brand } = linkData as DataroomLinkData;
+    const { link } = linkData as DataroomLinkData;
 
     if (!link || status === "loading" || router.isFallback) {
       return (
@@ -525,9 +368,7 @@ function ViewPageInner({
           <CustomMetaTag
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
-            title={
-              meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
-            }
+            title={meta.metaTitle ?? `${link?.dataroom?.name}`}
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
             url={meta.metaUrl ?? ""}
@@ -565,9 +406,7 @@ function ViewPageInner({
         <CustomMetaTag
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
-          title={
-            meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
-          }
+          title={meta.metaTitle ?? `${link?.dataroom?.name}`}
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
           url={meta.metaUrl ?? ""}
@@ -578,12 +417,10 @@ function ViewPageInner({
           verifiedEmail={verifiedEmail}
           userId={userId}
           isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-          brand={brand}
           disableEditEmail={!!disableEditEmail}
           urlPasscode={urlPasscode}
           disableEditPassword={disableEditPassword}
           hideFooterOnAccessForm={hideFooterOnAccessForm}
-          logoOnAccessForm={logoOnAccessForm}
           token={storedToken}
           previewToken={previewToken}
           preview={!!preview}
@@ -595,11 +432,9 @@ function ViewPageInner({
   }
 }
 
-export default function ViewPage(
-  props: ViewPageProps & { error?: boolean; notionError?: boolean },
-) {
+export default function ViewPage(props: ViewPageProps & { error?: boolean }) {
   // Fall back to English when `getStaticProps` hit an early-exit branch
-  // (frozen / error / notionError) and never produced i18n props.
+  // (error) and never produced i18n props.
   const locale = props.i18n?.locale ?? "en";
   const resources = props.i18n?.resources ?? {};
   return (

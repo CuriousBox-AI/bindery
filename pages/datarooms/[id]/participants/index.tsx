@@ -2,27 +2,22 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
-import { CircleHelpIcon, SendIcon } from "lucide-react";
+import { CircleHelpIcon } from "lucide-react";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroom } from "@/lib/swr/use-dataroom";
 import { useDataroomVisitors } from "@/lib/swr/use-dataroom-visitors";
 
 import DataroomTeamMembers from "@/components/datarooms/settings/dataroom-team-members";
 import AppLayout from "@/components/layouts/app";
 import { SearchBoxPersisted } from "@/components/search-box";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BadgeTooltip, ButtonTooltip } from "@/components/ui/tooltip";
+import { BadgeTooltip } from "@/components/ui/tooltip";
 import { DataroomParticipantsTable } from "@/components/visitors/dataroom-participants-table";
 import { VisitorStatusFilter } from "@/components/visitors/visitor-status-filter";
 
 export default function DataroomParticipantsPage() {
   const router = useRouter();
   const { dataroom } = useDataroom();
-  // Email invitations stay a Data Rooms Plus (and higher) capability for now.
-  const { isDataroomsPlus } = usePlan();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -32,17 +27,9 @@ export default function DataroomParticipantsPage() {
     (router.query.tab as string) || "participants",
   );
   const [status, setStatus] = useState("all");
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
 
-  const {
-    visitors,
-    anonymous,
-    pagination,
-    sorting,
-    isValidating,
-    isFiltered,
-    mutate: mutateParticipants,
-  } = useDataroomVisitors({
+  const { visitors, anonymous, pagination, sorting, isValidating, isFiltered } =
+    useDataroomVisitors({
       dataroomId: dataroom?.id,
       page: currentPage,
       pageSize,
@@ -88,13 +75,11 @@ export default function DataroomParticipantsPage() {
             Participants
           </h1>
           <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
-            Everyone who visited this data room, was invited, or is on one of
-            its link allow lists.
+            Everyone who visited this data room or is on one of its link allow
+            lists.
             <BadgeTooltip
-              linkText="Learn more"
               content="Track who has accessed your data room."
               key="participants"
-              link="https://www.papermark.com/help/article/viewer-analytics"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>
@@ -118,19 +103,6 @@ export default function DataroomParticipantsPage() {
                     inputClassName="h-10"
                   />
                 </div>
-                {isDataroomsPlus ? (
-                  <ButtonTooltip content="Invite via email">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-10 w-10 shrink-0"
-                      onClick={() => setIsInviteModalOpen(true)}
-                    >
-                      <SendIcon className="h-4 w-4" />
-                      <span className="sr-only">Invite via email</span>
-                    </Button>
-                  </ButtonTooltip>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -161,17 +133,6 @@ export default function DataroomParticipantsPage() {
           </TabsContent>
         </Tabs>
       </div>
-
-      {isDataroomsPlus ? (
-        <InviteViewersModal
-          open={isInviteModalOpen}
-          setOpen={setIsInviteModalOpen}
-          dataroomId={dataroom.id}
-          dataroomName={dataroom.name}
-          canSend
-          onSuccess={() => mutateParticipants()}
-        />
-      ) : null}
     </AppLayout>
   );
 }

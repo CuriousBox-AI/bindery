@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { DefaultPermissionStrategy } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { getServerSession } from "next-auth";
 
 import { revalidateLinksForDataroom } from "@/lib/api/links/revalidate";
@@ -10,11 +10,6 @@ import { applyDataroomDocumentPermissionDefaults } from "@/lib/dataroom/apply-de
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 const VALID_STRATEGIES = new Set<string>([
   "INHERIT_FROM_PARENT",

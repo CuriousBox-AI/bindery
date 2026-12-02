@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { randomBytes } from "crypto";
 import { getServerSession } from "next-auth";
 import { z } from "zod";

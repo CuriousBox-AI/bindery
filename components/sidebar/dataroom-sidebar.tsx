@@ -5,25 +5,20 @@ import { useRouter } from "next/router";
 
 import { useEffect, useRef, useState } from "react";
 
-import { useRequestListFeatureEnabled } from "@/ee/features/request-lists/lib/use-request-list-feature";
 import {
   BarChart3Icon,
   BellIcon,
   BookOpenIcon,
-  BrushIcon,
   ChevronLeftIcon,
   ChevronRight,
   CogIcon,
   DownloadIcon,
   FolderIcon,
   LinkIcon,
-  ListChecksIcon,
   LogsIcon,
-  MessagesSquareIcon,
   SendIcon,
   ShieldCheckIcon,
   ShieldIcon,
-  SnowflakeIcon,
   TableIcon,
   TriangleAlertIcon,
   UserRoundIcon,
@@ -125,11 +120,10 @@ export function DataroomSidebarContent() {
   const { dataroom } = useDataroom();
   const { state, isMobile } = useSidebar();
   const { isDataroomMember } = useSelfMembership();
-  const isRequestListFeatureEnabled = useRequestListFeatureEnabled();
   const dataroomId = dataroom?.id ?? (router.query.id as string);
   const [isLinkSheetOpen, setIsLinkSheetOpen] = useState(false);
 
-  // Dataroom-scoped members manage the room but cannot delete/freeze it.
+  // Dataroom-scoped members manage the room but cannot delete it.
   const settingsItems = [
     {
       title: "General",
@@ -223,28 +217,6 @@ export function DataroomSidebarContent() {
       ],
     },
     {
-      title: "Q&A",
-      href: `/datarooms/${dataroomId}/conversations`,
-      icon: MessagesSquareIcon,
-      segment: "conversations",
-    },
-    ...(isRequestListFeatureEnabled && dataroom?.requestListEnabled
-      ? [
-          {
-            title: "Request List",
-            href: `/datarooms/${dataroomId}/tasks`,
-            icon: ListChecksIcon,
-            segment: "tasks",
-          },
-        ]
-      : []),
-    {
-      title: "Branding",
-      href: `/datarooms/${dataroomId}/branding`,
-      icon: BrushIcon,
-      segment: "branding",
-    },
-    {
       title: "Settings",
       href: `/datarooms/${dataroomId}/settings`,
       icon: CogIcon,
@@ -285,9 +257,6 @@ export function DataroomSidebarContent() {
                 <ScrollingText className="text-lg font-semibold leading-tight">
                   {dataroom?.internalName || dataroom?.name || "Loading..."}
                 </ScrollingText>
-                {dataroom?.isFrozen && (
-                  <SnowflakeIcon className="h-4 w-4 shrink-0 text-blue-500" />
-                )}
               </div>
               {dataroom?.internalName && dataroom?.name ? (
                 <p className="truncate text-xs text-muted-foreground">
@@ -387,31 +356,6 @@ export function DataroomSidebarContent() {
         <SidebarGroup>
           {!dataroom ? (
             <Skeleton className="h-8 w-full group-data-[collapsible=icon]:!size-8" />
-          ) : dataroom.isFrozen ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  asChild
-                  variant="outline"
-                  className="w-full group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2"
-                  size="sm"
-                >
-                  <Link href={`/datarooms/${dataroomId}/settings/danger`}>
-                    <SnowflakeIcon className="!size-4 shrink-0 text-blue-500 group-data-[collapsible=icon]:block" />
-                    <span className="group-data-[collapsible=icon]:hidden">
-                      View archive
-                    </span>
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent
-                side="right"
-                align="center"
-                hidden={state !== "collapsed" || isMobile}
-              >
-                View freeze archive
-              </TooltipContent>
-            </Tooltip>
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>

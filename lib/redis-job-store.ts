@@ -11,11 +11,11 @@ export interface ExportJob {
   resourceId: string;
   resourceName?: string;
   groupId?: string;
-  result?: string; // CSV data or blob URL
+  result?: string; // storage key of the generated CSV
   error?: string;
   userId: string;
   teamId: string;
-  triggerRunId?: string; // Trigger.dev run ID for cancellation
+  queueJobRef?: string; // background job reference, for cancellation
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
@@ -24,9 +24,12 @@ export interface ExportJob {
 }
 
 export interface ExportJobCleanupItem {
-  blobUrl: string;
+  /** Storage key of the export file to delete. */
+  key: string;
   jobId: string;
   scheduledAt: string;
+  /** Exact sorted-set member, used to remove the entry after cleanup. */
+  member: string;
 }
 
 const JOB_PREFIX = "export_job:";
@@ -122,74 +125,59 @@ export class RedisJobStore {
     const jobKey = this.getJobKey(jobId);
     await redis.setex(jobKey, JOB_TTL, JSON.stringify(updatedJob));
 
-    // If this update includes a blob URL, schedule it for cleanup
-    if (updates.result?.startsWith("https://")) {
-      await this.scheduleBlobForCleanup(updates.result, jobId);
+    // Exported files expire together with the job record.
+    if (updates.result && updates.result !== job.result) {
+      await this.scheduleFileForCleanup(updates.result, jobId);
     }
 
     return updatedJob;
   }
 
-  async scheduleBlobForCleanup(blobUrl: string, jobId: string): Promise<void> {
-    const cleanupTime = Date.now() + JOB_TTL * 1000; // Convert to milliseconds
-    const cleanupQueueKey = this.getCleanupQueueKey();
-
-    // Store blob URL with cleanup timestamp
-    await redis.zadd(cleanupQueueKey, {
+  async scheduleFileForCleanup(key: string, jobId: string): Promise<void> {
+    const cleanupTime = Date.now() + JOB_TTL * 1000;
+    await redis.zadd(this.getCleanupQueueKey(), {
       score: cleanupTime,
       member: JSON.stringify({
-        blobUrl,
+        key,
         jobId,
         scheduledAt: new Date().toISOString(),
       }),
     });
   }
 
-  async getBlobsForCleanup(
+  async getFilesForCleanup(
     beforeTimestamp?: number,
-  ): Promise<Array<ExportJobCleanupItem>> {
-    const cleanupQueueKey = this.getCleanupQueueKey();
+  ): Promise<ExportJobCleanupItem[]> {
     const maxScore = beforeTimestamp || Date.now();
+    // Read raw members so they can be removed verbatim afterwards.
+    const members = await redis.raw.zrangebyscore(
+      this.getCleanupQueueKey(),
+      0,
+      maxScore,
+    );
 
-    // Get all items scheduled for cleanup before the specified timestamp
-    const items = await redis.zrange(cleanupQueueKey, 0, maxScore, {
-      byScore: true,
-    });
-
-    const blobs: Array<ExportJobCleanupItem> = [];
-
-    for (const item of items) {
+    const items: ExportJobCleanupItem[] = [];
+    for (const member of members) {
       try {
-        let parsed: ExportJobCleanupItem;
-        // Check if data is already an object (Redis client auto-parsed)
-        if (typeof item === "object" && item !== null) {
-          parsed = item as ExportJobCleanupItem;
-        } else {
-          // Otherwise parse the JSON string
-          parsed = JSON.parse(item as string);
-        }
-        blobs.push(parsed);
+        const parsed = JSON.parse(member) as Omit<
+          ExportJobCleanupItem,
+          "member"
+        > & { blobUrl?: string };
+        items.push({
+          key: parsed.key ?? parsed.blobUrl ?? "",
+          jobId: parsed.jobId,
+          scheduledAt: parsed.scheduledAt,
+          member,
+        });
       } catch (error) {
         console.error("Error parsing cleanup item:", error);
       }
     }
-
-    return blobs;
+    return items;
   }
 
-  async removeBlobFromCleanupQueue(
-    blobUrl: string,
-    jobId: string,
-  ): Promise<void> {
-    const cleanupQueueKey = this.getCleanupQueueKey();
-    const itemToRemove = JSON.stringify({
-      blobUrl,
-      jobId,
-      scheduledAt: new Date().toISOString(),
-    });
-
-    // Remove the specific item from the cleanup queue
-    await redis.zrem(cleanupQueueKey, itemToRemove);
+  async removeFromCleanupQueue(item: ExportJobCleanupItem): Promise<void> {
+    await redis.raw.zrem(this.getCleanupQueueKey(), item.member);
   }
 
   async deleteJob(jobId: string): Promise<boolean> {

@@ -1,12 +1,9 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
 import { DefaultPermissionStrategy, RootItemAccess } from "@prisma/client";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
-import { getFeatureFlags } from "@/lib/featureFlags";
-import { isRequestListEnabled } from "@/lib/featureFlags/request-list";
 import prisma from "@/lib/prisma";
 
 // GET /api/teams/:teamId/datarooms/:id
@@ -22,12 +19,6 @@ const getHandler = withTeamApi(
         },
         include: {
           _count: { select: { viewerGroups: true, permissionGroups: true } },
-          frozenByUser: {
-            select: {
-              name: true,
-              email: true,
-            },
-          },
           tags: {
             include: {
               tag: {
@@ -68,7 +59,6 @@ const patchHandler = withTeamApi(
         name,
         internalName,
         enableChangeNotifications,
-        enableVisitorUploadChangeNotifications,
         defaultPermissionStrategy,
         defaultGroupPermissionStrategy,
         defaultRootItemAccess,
@@ -76,16 +66,12 @@ const patchHandler = withTeamApi(
         allowBulkDownload,
         showLastUpdated,
         tags,
-        agentsEnabled,
         introductionEnabled,
         introductionContent,
-        requestListEnabled,
-        brandId,
       } = req.body as {
         name?: string;
         internalName?: string | null;
         enableChangeNotifications?: boolean;
-        enableVisitorUploadChangeNotifications?: boolean;
         defaultPermissionStrategy?: DefaultPermissionStrategy;
         defaultGroupPermissionStrategy?: DefaultPermissionStrategy;
         defaultRootItemAccess?: RootItemAccess;
@@ -93,49 +79,9 @@ const patchHandler = withTeamApi(
         allowBulkDownload?: boolean;
         showLastUpdated?: boolean;
         tags?: string[];
-        agentsEnabled?: boolean;
         introductionEnabled?: boolean;
         introductionContent?: any;
-        requestListEnabled?: boolean;
-        brandId?: string | null;
       };
-
-      const featureFlags = await getFeatureFlags({ teamId: team.id });
-      const isDataroomsPlus =
-        team.plan.includes("datarooms-plus") ||
-        team.plan.includes("datarooms-premium") ||
-        team.plan.includes("datarooms-unlimited");
-      const isTrial = team.plan.includes("drtrial");
-
-      if (
-        (enableChangeNotifications !== undefined ||
-          enableVisitorUploadChangeNotifications !== undefined) &&
-        !isDataroomsPlus &&
-        !isTrial &&
-        !featureFlags.roomChangeNotifications
-      ) {
-        return res.status(403).json({
-          message: "This feature is not available in your plan",
-        });
-      }
-
-      if (agentsEnabled !== undefined && !featureFlags.ai) {
-        return res.status(403).json({
-          message: "This feature is not available in your plan",
-        });
-      }
-
-      if (
-        requestListEnabled !== undefined &&
-        !isRequestListEnabled({
-          requestListFlag: featureFlags.requestList,
-          teamPlan: team.plan,
-        })
-      ) {
-        return res.status(403).json({
-          message: "This feature is not available in your plan",
-        });
-      }
 
       for (const value of [defaultRootItemAccess, defaultGroupRootItemAccess]) {
         if (
@@ -148,11 +94,6 @@ const patchHandler = withTeamApi(
         }
       }
 
-      const nextBrandId =
-        brandId === undefined
-          ? undefined
-          : await resolveOwnedBrandId(team.id, brandId);
-
       const updatedDataroom = await prisma.$transaction(async (tx) => {
         const dataroom = await tx.dataroom.update({
           where: {
@@ -160,7 +101,6 @@ const patchHandler = withTeamApi(
             teamId: team.id,
           },
           data: {
-            ...(nextBrandId !== undefined && { brandId: nextBrandId }),
             ...(name && { name }),
             ...(internalName !== undefined && {
               internalName:
@@ -170,9 +110,6 @@ const patchHandler = withTeamApi(
             }),
             ...(typeof enableChangeNotifications === "boolean" && {
               enableChangeNotifications,
-            }),
-            ...(typeof enableVisitorUploadChangeNotifications === "boolean" && {
-              enableVisitorUploadChangeNotifications,
             }),
             ...(defaultPermissionStrategy && { defaultPermissionStrategy }),
             ...(defaultGroupPermissionStrategy && {
@@ -188,17 +125,11 @@ const patchHandler = withTeamApi(
             ...(typeof showLastUpdated === "boolean" && {
               showLastUpdated,
             }),
-            ...(typeof agentsEnabled === "boolean" && {
-              agentsEnabled,
-            }),
             ...(typeof introductionEnabled === "boolean" && {
               introductionEnabled,
             }),
             ...(introductionContent !== undefined && {
               introductionContent,
-            }),
-            ...(typeof requestListEnabled === "boolean" && {
-              requestListEnabled,
             }),
           },
         });

@@ -19,25 +19,15 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { DEFAULT_LINK_TYPE } from ".";
 import LinkItem from "./link-item";
-import { LinkUpgradeOptions } from "./link-options";
 
 export default function AllowListSection({
   data,
   setData,
-  isAllowed,
-  handleUpgradeStateChange,
   presets,
   setValidationError,
 }: {
   data: DEFAULT_LINK_TYPE;
   setData: React.Dispatch<React.SetStateAction<DEFAULT_LINK_TYPE>>;
-  isAllowed: boolean;
-  handleUpgradeStateChange: ({
-    state,
-    trigger,
-    plan,
-    highlightItem,
-  }: LinkUpgradeOptions) => void;
   presets: LinkPreset | null;
   setValidationError?: (key: string, errors: string[]) => void;
 }) {
@@ -86,11 +76,11 @@ export default function AllowListSection({
   }, [emailProtected, enabled, setData]);
 
   useEffect(() => {
-    if (isAllowed && presets?.allowList && presets.allowList.length > 0) {
+    if (presets?.allowList && presets.allowList.length > 0) {
       setEnabled(true);
       setAllowListInput(presets.allowList.join("\n") || "");
     }
-  }, [presets, isAllowed]);
+  }, [presets]);
 
   const handleEnableAllowList = () => {
     const updatedEnabled = !enabled;
@@ -99,9 +89,7 @@ export default function AllowListSection({
     if (updatedEnabled) {
       setData((prevData) => ({
         ...prevData,
-        allowList: updatedEnabled
-          ? validateList(allowListInput).valid
-          : [],
+        allowList: updatedEnabled ? validateList(allowListInput).valid : [],
         emailAuthenticated: true, // Turn on email authentication
         emailProtected: true, // Turn on email protection
       }));
@@ -155,20 +143,9 @@ export default function AllowListSection({
       <div className="flex flex-col space-y-4">
         <LinkItem
           title="Allow specified viewers"
-          link="https://www.papermark.com/help/article/allow-list"
           tooltipContent={`Restrict access to a selected group of viewers. Enter allowed emails or domains${visitorGroups && visitorGroups.length > 0 ? ", or select visitor groups" : ""}.`}
           enabled={enabled}
-          isAllowed={isAllowed}
           action={handleEnableAllowList}
-          requiredPlan="business"
-          upgradeAction={() =>
-            handleUpgradeStateChange({
-              state: true,
-              trigger: "link_sheet_allowlist_section",
-              plan: "Business",
-              highlightItem: ["allow-block"],
-            })
-          }
         />
 
         {enabled && (
@@ -243,9 +220,7 @@ export default function AllowListSection({
                                   : "border-muted-foreground/30"
                               }`}
                             >
-                              {isSelected && (
-                                <CheckIcon className="h-3 w-3" />
-                              )}
+                              {isSelected && <CheckIcon className="h-3 w-3" />}
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="truncate font-medium">
@@ -279,7 +254,7 @@ export default function AllowListSection({
               className="focus:ring-inset"
               rows={5}
               placeholder={`Enter allowed emails/domains separated by comma, semicolon, or new line, e.g.
-marc@papermark.com
+jane@example.com
 @example.org`}
               value={allowListInput}
               onChange={handleAllowListChange}

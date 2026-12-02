@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useRef, useState } from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import {
@@ -48,7 +47,6 @@ export default function PagesHorizontalViewer({
   pages,
   feedbackEnabled,
   screenshotProtectionEnabled,
-  confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
   showAccountCreationSlide,
@@ -64,7 +62,6 @@ export default function PagesHorizontalViewer({
   pages: HorizontalViewerPage[];
   feedbackEnabled: boolean;
   screenshotProtectionEnabled: boolean;
-  confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
   showAccountCreationSlide?: boolean;
@@ -80,13 +77,13 @@ export default function PagesHorizontalViewer({
   navData: TNavData;
   ensurePagesLoaded?: (currentPage: number) => void;
 }) {
-  const { isMobile, isPreview, linkId, documentId, viewId, dataroomId, brand } =
+  const { isMobile, isPreview, linkId, documentId, viewId, dataroomId } =
     navData;
 
   // The viewer's chosen background color (matches the surrounding viewer chrome
   // in document-view). Used to fill the fullscreen letterbox and tint the
   // browser chrome instead of a hard black.
-  const viewerBackgroundColor = brand?.accentColor || "rgb(3, 7, 18)";
+  const viewerBackgroundColor = "rgb(3, 7, 18)";
 
   const router = useRouter();
   const { status: sessionStatus } = useSession();
@@ -125,7 +122,6 @@ export default function PagesHorizontalViewer({
     useAutoHideControls({ active: isFullscreen, resetKey: pageNumber });
 
   const [submittedFeedback, setSubmittedFeedback] = useState<boolean>(false);
-  const [accountCreated, setAccountCreated] = useState<boolean>(false);
   const [scale, setScale] = useState<number>(1);
   // Mobile pinch/pan runs through react-zoom-pan-pinch; `isZoomed` mirrors its
   // scale so the swipe handler and the "fit" control can react to it.
@@ -692,7 +688,8 @@ export default function PagesHorizontalViewer({
   // which flips `isMobile` to false and would otherwise strand the viewer.
   // Desktop native fullscreen keeps the navbar's exit toggle, so the overlay
   // stays mobile-only there to avoid a duplicate exit button.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   const handleImageDimensionsChange = (
     index: number,
@@ -724,7 +721,11 @@ export default function PagesHorizontalViewer({
     />
   );
 
-  const renderPage = (page: HorizontalViewerPage, index: number, active: boolean) => (
+  const renderPage = (
+    page: HorizontalViewerPage,
+    index: number,
+    active: boolean,
+  ) => (
     <div
       key={index}
       className={cn(
@@ -835,7 +836,6 @@ export default function PagesHorizontalViewer({
               ) : isQuestionSlide ? (
                 <div className="flex h-full w-full items-center justify-center">
                   <Question
-                    accentColor={brand?.accentColor}
                     feedback={feedback!}
                     viewId={viewId}
                     submittedFeedback={submittedFeedback}
@@ -849,8 +849,6 @@ export default function PagesHorizontalViewer({
                     linkId={linkId}
                     viewedPages={viewedPages}
                     viewerEmail={viewerEmail}
-                    accountCreated={accountCreated}
-                    setAccountCreated={setAccountCreated}
                   />
                 </div>
               ) : null}
@@ -927,7 +925,6 @@ export default function PagesHorizontalViewer({
                     style={{ height: "calc(100dvh - 64px)" }}
                   >
                     <Question
-                      accentColor={brand?.accentColor}
                       feedback={feedback}
                       viewId={viewId}
                       submittedFeedback={submittedFeedback}
@@ -947,8 +944,6 @@ export default function PagesHorizontalViewer({
                       linkId={linkId}
                       viewedPages={viewedPages}
                       viewerEmail={viewerEmail}
-                      accountCreated={accountCreated}
-                      setAccountCreated={setAccountCreated}
                     />
                   </div>
                 ) : null}
@@ -1020,12 +1015,6 @@ export default function PagesHorizontalViewer({
           ) : null}
 
           {screenshotProtectionEnabled ? <ScreenProtector /> : null}
-          {confidentialViewEnabled ? (
-            <ConfidentialViewOverlay
-              navbarAbove={!isPseudoFullscreen && rotation === 0}
-              rotation={rotation}
-            />
-          ) : null}
           {showPoweredByBanner ? <PoweredBy linkId={linkId} /> : null}
           <AwayPoster
             isVisible={isInactive}

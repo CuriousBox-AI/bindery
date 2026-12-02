@@ -1,10 +1,19 @@
-Copyright (c) 2023-present Papermark, Inc.
+Bindery
+Copyright (c) 2026-present Bindery contributors
 
-Portions of this software are licensed as follows:
+Bindery is a fork of Papermark (https://github.com/mfts/papermark).
+Portions Copyright (c) 2023-present Papermark, Inc., used under the GNU
+Affero General Public License v3.
 
-- All content that resides under https://github.com/mfts/papermark/tree/main/ee and https://github.com/mfts/papermark/tree/main/app/(ee) directory of this repository (Commercial License) is licensed under the license defined in "ee/LICENSE".
-- All third party components incorporated into the Papermark Software are licensed under the original license provided by the owner of the applicable component.
-- Content outside of the above mentioned directories or restrictions above is available under the "AGPLv3" license as defined below.
+This repository contains only the AGPLv3-licensed portions of Papermark,
+plus new code written for Bindery. It does not contain any code from the
+upstream "ee" or "app/(ee)" directories, which upstream distributes under a
+separate commercial license. Functionality that upstream provides through
+those directories has been removed or re-implemented from scratch.
+
+All content in this repository is licensed under the GNU Affero General
+Public License v3, as set out below, except third-party components, which
+remain under the licenses provided by their owners.
 
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007

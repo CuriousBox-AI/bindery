@@ -1,6 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPaused } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma, View } from "@prisma/client";
 import { JsonValue } from "@prisma/client/runtime/library";
@@ -8,11 +7,10 @@ import { getServerSession } from "next-auth/next";
 
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
-import { LIMITS } from "@/lib/constants";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { getViewPageDuration } from "@/lib/tinybird";
-import { getVideoEventsByDocument } from "@/lib/tinybird/pipes";
+import { getViewPageDuration } from "@/lib/analytics-store";
+import { getVideoEventsByDocument } from "@/lib/analytics-store";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import {
@@ -206,7 +204,6 @@ export default async function handle(
         if (membership && isDataroomScopedRole(membership.role)) {
           return res.status(200).json({
             viewsWithDuration: [],
-            hiddenViewCount: 0,
             totalViews: 0,
           });
         }
@@ -226,12 +223,7 @@ export default async function handle(
             },
           },
         },
-        select: {
-          plan: true,
-          pausedAt: true,
-          pauseStartsAt: true,
-          pauseEndsAt: true,
-        },
+        select: { id: true },
       });
 
       if (!team) {
@@ -267,18 +259,10 @@ export default async function handle(
         return res.status(404).end("Document not found");
       }
 
-      const pauseStartedAt = team.pauseStartsAt;
-
-      // Build where clause for views - if team is paused, only show views before pause date
       const viewsWhereClause = {
         documentId: docId,
         isArchived: false,
         ...scopeWhere,
-        ...(pauseStartedAt && {
-          viewedAt: {
-            lt: pauseStartedAt,
-          },
-        }),
       };
 
       // Check if document has any views first to avoid expensive query
@@ -289,7 +273,6 @@ export default async function handle(
       if (viewCount === 0) {
         return res.status(200).json({
           viewsWithDuration: [],
-          hiddenViewCount: 0,
           totalViews: 0,
         });
       }
@@ -300,11 +283,6 @@ export default async function handle(
         where: {
           documentId: docId,
           ...scopeWhere,
-          ...(pauseStartedAt && {
-            viewedAt: {
-              lt: pauseStartedAt,
-            },
-          }),
         },
         orderBy: {
           viewedAt: "desc",
@@ -357,7 +335,6 @@ export default async function handle(
         },
       });
 
-      // Get total view count (including views after pause date for accurate count)
       const totalViewCount = await prisma.view.count({
         where: {
           documentId: docId,
@@ -366,36 +343,18 @@ export default async function handle(
         },
       });
 
-      // Calculate hidden views due to pause (views after pause date)
-      const hiddenViewsFromPause = pauseStartedAt
-        ? await prisma.view.count({
-            where: {
-              documentId: docId,
-              isArchived: false,
-              ...scopeWhere,
-              viewedAt: {
-                gte: pauseStartedAt,
-              },
-            },
-          })
-        : 0;
-
-      // filter the last 20 views for free plan
-      const limitedViews =
-        team.plan === "free" && offset >= LIMITS.views ? [] : views;
-
       let viewsWithDuration;
       if (document.type === "video") {
         const videoEvents = await getVideoEventsByDocument({
           document_id: docId,
         });
         viewsWithDuration = await getVideoViews(
-          limitedViews,
+          views,
           document,
           videoEvents,
         );
       } else {
-        viewsWithDuration = await getDocumentViews(limitedViews, document);
+        viewsWithDuration = await getDocumentViews(views, document);
       }
 
       // Add internal flag to all views
@@ -404,15 +363,9 @@ export default async function handle(
         internal: users.some((user) => user.email === view.viewerEmail),
       }));
 
-      // Calculate total hidden views (free plan limits + paused team filtering)
-      const hiddenFromFreePlan = views.length - limitedViews.length;
-      const totalHiddenViews = hiddenFromFreePlan + hiddenViewsFromPause;
-
       return res.status(200).json({
         viewsWithDuration,
-        hiddenViewCount: totalHiddenViews,
         totalViews: totalViewCount,
-        hiddenFromPause: hiddenViewsFromPause, // Optional: to show specific pause-related hidden count
       });
     } catch (error) {
       log({

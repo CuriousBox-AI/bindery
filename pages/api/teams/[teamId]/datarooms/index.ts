@@ -1,8 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { resolveDefaultBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
-import { getLimits } from "@/ee/limits/server";
 import { Prisma } from "@prisma/client";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
@@ -13,25 +10,6 @@ import prisma from "@/lib/prisma";
 export const config = {
   maxDuration: 180,
 };
-
-const DATAROOM_PLANS = [
-  "business",
-  "datarooms",
-  "datarooms-plus",
-  "datarooms-premium",
-  "datarooms-unlimited",
-  "business+old",
-  "datarooms+old",
-  "datarooms-plus+old",
-  "datarooms-premium+old",
-  "datarooms-unlimited+old",
-  "free+drtrial",
-  "datarooms+drtrial",
-  "business+drtrial",
-  "datarooms-plus+drtrial",
-  "datarooms-premium+drtrial",
-  "datarooms-unlimited+drtrial",
-];
 
 // GET /api/teams/:teamId/datarooms
 const getHandler = withTeamApi(
@@ -57,7 +35,6 @@ const getHandler = withTeamApi(
             id: true,
             name: true,
             internalName: true,
-            isFrozen: true,
             createdAt: true,
           },
           orderBy: {
@@ -131,7 +108,6 @@ const getHandler = withTeamApi(
           select: {
             id: true,
             name: true,
-            isFrozen: true,
             createdAt: true,
             _count: {
               select: { documents: true, views: true },
@@ -210,46 +186,13 @@ const getHandler = withTeamApi(
 
 // POST /api/teams/:teamId/datarooms
 const postHandler = withTeamApi(
-  async ({ req, res, teamId, userId, team }) => {
+  async ({ req, res, teamId }) => {
     const { name, internalName } = req.body as {
       name: string;
       internalName?: string;
     };
 
     try {
-      if (!DATAROOM_PLANS.includes(team.plan)) {
-        return res.status(403).end("Forbidden");
-      }
-
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. New dataroom creation is not available.",
-        });
-      }
-
-      const [dataroomCount, limits, defaultBrandId] = await Promise.all([
-        prisma.dataroom.count({
-          where: {
-            teamId: teamId,
-          },
-        }),
-        getLimits({ teamId, userId }),
-        resolveDefaultBrandId(teamId),
-      ]);
-
-      if (
-        limits &&
-        limits.datarooms !== null &&
-        dataroomCount >= limits.datarooms
-      ) {
-        return res
-          .status(403)
-          .json({ message: "You have reached the limit of datarooms" });
-      }
-
       const pId = newId("dataroom");
 
       const dataroom = await prisma.dataroom.create({
@@ -257,7 +200,6 @@ const postHandler = withTeamApi(
           name: name,
           teamId: teamId,
           pId: pId,
-          brandId: defaultBrandId,
           ...(internalName && { internalName: internalName.trim() }),
         },
       });

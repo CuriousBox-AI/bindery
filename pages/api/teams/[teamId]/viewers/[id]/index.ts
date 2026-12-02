@@ -7,7 +7,7 @@ import { errorhandler } from "@/lib/errorHandler";
 import { getVisitors } from "@/lib/api/visitors/get-visitors";
 import prisma from "@/lib/prisma";
 import { redis } from "@/lib/redis";
-import { getDocumentDurationPerViewer } from "@/lib/tinybird";
+import { getDocumentDurationPerViewer } from "@/lib/analytics-store";
 import { CustomUser } from "@/lib/types";
 import { Prisma } from "@prisma/client";
 
@@ -103,10 +103,10 @@ export default async function handle(
             },
           },
         },
-        select: { id: true, plan: true },
+        select: { id: true },
       });
 
-      if (!team || team.plan === "free") {
+      if (!team) {
         return res.status(404).json({ message: "Team not found" });
       }
 

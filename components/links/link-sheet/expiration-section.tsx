@@ -124,7 +124,6 @@ export default function ExpirationSection({
       <LinkItem
         title="Expiration date"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/expiration-date"
         action={handleEnableExpiration}
         tooltipContent="Set a date after which the link will no longer be accessible."
       />

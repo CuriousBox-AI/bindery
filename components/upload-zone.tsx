@@ -12,10 +12,8 @@ import { mutate } from "swr";
 
 import { useAnalytics } from "@/lib/analytics";
 import {
-  FREE_PLAN_ACCEPTED_FILE_TYPES,
   FULL_PLAN_ACCEPTED_FILE_TYPES,
   HTML_ACCEPTED_FILE_TYPES,
-  SUPPORTED_DOCUMENT_MIME_TYPES,
 } from "@/lib/constants";
 import { DocumentData, createDocument } from "@/lib/documents/create-document";
 import {
@@ -31,8 +29,6 @@ import {
   isSystemFile,
 } from "@/lib/folders/create-folder";
 import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { usePlan } from "@/lib/swr/use-billing";
-import useLimits from "@/lib/swr/use-limits";
 import { useTeamSettings } from "@/lib/swr/use-team-settings";
 import { CustomUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -50,8 +46,6 @@ import { getPagesCount } from "@/lib/utils/get-page-number-count";
 // type fallback path in getFilesFromEvent reachable (some browsers, notably
 // Firefox, can't detect MIME type for files yielded from a dropped folder and
 // need this lookup table to fix it up).
-const acceptableDropZoneMimeTypesWhenIsFreePlanAndNotTrial =
-  FREE_PLAN_ACCEPTED_FILE_TYPES;
 const allAcceptableDropZoneMimeTypes = FULL_PLAN_ACCEPTED_FILE_TYPES;
 
 interface FileWithPaths extends File {
@@ -72,7 +66,7 @@ interface FileWithPaths extends File {
 export interface RejectedFile {
   fileName: string;
   message: string;
-  reason?: "error" | "plan-limit" | "max-files" | "file-type";
+  reason?: "error" | "max-files" | "file-type";
   /** Individual file paths skipped due to limits — used for downloadable list */
   skippedFileNames?: string[];
 }
@@ -173,7 +167,7 @@ function stripLeadingSlash(p: string | null | undefined): string | undefined {
  * empty by the browser (Firefox does this for files yielded from a folder
  * picker). Looks up the file extension against the supplied accept map; if a
  * matching entry is found, returns a new `File` with the inferred MIME so
- * downstream size/plan checks and the eventual S3 upload all see the right
+ * downstream size checks and the eventual S3 upload all see the right
  * content type. Mirrors the inference the drag-drop walker already performs.
  */
 function inferMimeFromExtensionMap(
@@ -199,12 +193,11 @@ function inferMimeFromExtensionMap(
  * Mirrors react-dropzone's `accept` filtering for the folder-picker code
  * path: a file is acceptable when its MIME matches a key in the accept map
  * OR its extension matches one of the value-side extensions. The folder
- * picker bypasses dropzone entirely, so without this gate a free-plan user
- * could pick a folder containing paid-only file types and start the upload
- * pipeline — bytes would land in S3 and only be rejected at document-
- * creation time, after the upload had already happened.
+ * picker bypasses dropzone entirely, so without this gate a folder containing
+ * unsupported file types would start the upload pipeline — bytes would land
+ * in S3 and only be rejected at document-creation time.
  */
-function isAcceptableForPlan(
+function isAcceptableFileType(
   file: File,
   acceptable: Record<string, readonly string[]>,
 ): boolean {
@@ -241,7 +234,10 @@ export interface UploadedTopLevelFolder {
 
 interface UploadZoneProps extends React.PropsWithChildren {
   onUploadBatchStart: (batch: UploadBatchState, cancelFn: () => void) => void;
-  onUploadBatchUpdate: (batchId: string, update: Partial<UploadBatchState>) => void;
+  onUploadBatchUpdate: (
+    batchId: string,
+    update: Partial<UploadBatchState>,
+  ) => void;
   onUploadRejected: (rejected: RejectedFile[]) => void;
   onUploadSuccess?: (
     files: {
@@ -281,11 +277,9 @@ export default function UploadZone({
   disabled = false,
 }: UploadZoneProps) {
   const analytics = useAnalytics();
-  const { plan, isFree, isTrial } = usePlan();
   const router = useRouter();
   const teamInfo = useTeam();
   const { data: session } = useSession();
-  const { limits, canAddDocuments, isPaused } = useLimits();
   const { registerUploadTriggers } = useUploadProgress();
   const { isFeatureEnabled } = useFeatureFlags();
   const htmlDocumentsEnabled = isFeatureEnabled("htmlDocuments");
@@ -296,10 +290,6 @@ export default function UploadZone({
   // than reaching across scopes.
   const filesInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
-  const hasDocumentLimit = limits?.documents != null && limits.documents > 0;
-  const remainingDocuments = hasDocumentLimit
-    ? limits.documents - (limits?.usage?.documents ?? 0)
-    : Infinity;
 
   // Fetch team settings with proper revalidation - ensures settings stay fresh across tabs
   const { settings: teamSettings } = useTeamSettings(teamInfo?.currentTeam?.id);
@@ -332,25 +322,14 @@ export default function UploadZone({
     });
   }, [registerUploadTriggers, disabled]);
 
-  const fileSizeLimits = useMemo(
-    () =>
-      getFileSizeLimits({
-        limits,
-        isFree,
-        isTrial,
-      }),
-    [limits, isFree, isTrial],
-  );
+  const fileSizeLimits = useMemo(() => getFileSizeLimits(), []);
 
   const acceptableDropZoneFileTypes = useMemo(
-    () =>
-      isFree && !isTrial
-        ? acceptableDropZoneMimeTypesWhenIsFreePlanAndNotTrial
-        : {
-            ...allAcceptableDropZoneMimeTypes,
-            ...(htmlDocumentsEnabled ? HTML_ACCEPTED_FILE_TYPES : {}),
-          },
-    [isFree, isTrial, htmlDocumentsEnabled],
+    () => ({
+      ...allAcceptableDropZoneMimeTypes,
+      ...(htmlDocumentsEnabled ? HTML_ACCEPTED_FILE_TYPES : {}),
+    }),
+    [htmlDocumentsEnabled],
   );
 
   // Helper function to get or create the dataroom folder in "All Documents"
@@ -608,89 +587,28 @@ export default function UploadZone({
         let reason: RejectedFile["reason"] = "error";
         if (errors.find(({ code }) => code === "file-too-large")) {
           const fileSizeLimitMB = getFileSizeLimit(file.type, fileSizeLimits);
-          message = `File size too big (max. ${fileSizeLimitMB} MB). Upgrade to a paid plan to increase the limit.`;
+          message = `File size too big (max. ${fileSizeLimitMB} MB).`;
         } else if (errors.find(({ code }) => code === "file-invalid-type")) {
-          const isSupported = SUPPORTED_DOCUMENT_MIME_TYPES.includes(file.type);
-          // Supported on a paid plan but blocked on free → upgrading helps.
-          // Otherwise the type is simply unsupported and upgrading won't help.
-          const isPlanLimited = isFree && !isTrial && isSupported;
-          message = `File type not supported${isPlanLimited ? " on free plan" : ""}`;
-          reason = isPlanLimited ? "plan-limit" : "file-type";
+          message = "File type not supported";
+          reason = "file-type";
         }
         return { fileName: file.name, message, reason };
       });
       onUploadRejected(rejected);
     },
-    [onUploadRejected, fileSizeLimits, isFree, isTrial],
+    [onUploadRejected, fileSizeLimits],
   );
 
   const onDrop = useCallback(
     async (acceptedFiles: FileWithPaths[]) => {
-      if (isPaused) {
-        toast.error(
-          "Your subscription is paused. Resume your subscription to upload documents.",
-          {
-            action: {
-              label: "Go to Billing",
-              onClick: () => router.push("/settings/billing"),
-            },
-          },
-        );
-        onUploadAborted?.();
-        return;
-      }
-
-      if (hasDocumentLimit && remainingDocuments <= 0) {
-        toast.error(
-          `You've reached your plan's document limit (${limits?.usage?.documents}/${limits?.documents} documents). Upgrade your plan to upload more.`,
-          {
-            action: {
-              label: "Upgrade",
-              onClick: () => router.push("/settings/billing"),
-            },
-            duration: 8000,
-          },
-        );
-        onUploadAborted?.();
-        return;
-      }
-
       let filesToUpload = acceptedFiles;
 
       if (fileLimitTruncatedRef.current) {
         fileLimitTruncatedRef.current = false;
         toast.warning(
-          `Your upload was limited to ${acceptedFiles.length} file${acceptedFiles.length === 1 ? "" : "s"} because your plan only allows ${remainingDocuments} more document${remainingDocuments === 1 ? "" : "s"} (${limits?.usage?.documents}/${limits?.documents} used).`,
-          {
-            action: {
-              label: "Upgrade",
-              onClick: () => router.push("/settings/billing"),
-            },
-            duration: 10000,
-          },
+          `Your upload was limited to ${acceptedFiles.length} file${acceptedFiles.length === 1 ? "" : "s"} (maximum ${fileSizeLimits.maxFiles} files per upload).`,
+          { duration: 10000 },
         );
-      } else if (hasDocumentLimit && acceptedFiles.length > remainingDocuments) {
-        const skippedCount = acceptedFiles.length - remainingDocuments;
-        toast.warning(
-          `You're trying to upload ${acceptedFiles.length} files, but your plan only allows ${remainingDocuments} more document${remainingDocuments === 1 ? "" : "s"} (${limits?.usage?.documents}/${limits?.documents} used). ${skippedCount} file${skippedCount === 1 ? "" : "s"} will be skipped.`,
-          {
-            action: {
-              label: "Upgrade",
-              onClick: () => router.push("/settings/billing"),
-            },
-            duration: 10000,
-          },
-        );
-        filesToUpload = acceptedFiles.slice(0, remainingDocuments);
-        const skippedFiles = acceptedFiles.slice(remainingDocuments);
-        setRejectedFiles((prev) => [
-          ...skippedFiles.map((f) => ({
-            fileName: f.name,
-            message: "Document limit reached",
-            reason: "plan-limit" as const,
-          })),
-          ...prev,
-        ]);
       }
 
       const validatedFiles = filesToUpload.reduce<{
@@ -704,11 +622,7 @@ export default function UploadZone({
           if (file.size > fileSizeLimit) {
             acc.invalid.push({
               fileName: file.name,
-              message: `File size too big (max. ${fileSizeLimitMB} MB)${
-                isFree && !isTrial
-                  ? ". Upgrade to a paid plan to increase the limit"
-                  : ""
-              }`,
+              message: `File size too big (max. ${fileSizeLimitMB} MB)`,
             });
           } else {
             acc.valid.push(file);
@@ -775,7 +689,10 @@ export default function UploadZone({
               : `/documents/tree/${group.folderSlugPath}`;
           }
 
-          const groupBytesTotal = group.files.reduce((sum, f) => sum + f.size, 0);
+          const groupBytesTotal = group.files.reduce(
+            (sum, f) => sum + f.size,
+            0,
+          );
 
           return {
             itemId: crypto.randomUUID(),
@@ -880,14 +797,9 @@ export default function UploadZone({
             }
           }
 
-          // Files above the multipart threshold bypass the TUS Vercel
-          // function and PUT directly to S3 using pre-signed part URLs. TUS
-          // is still preferred for smaller files: each chunk is bounded by
-          // the function's `maxDuration`, but TUS's resumable behavior is
-          // valuable on flaky networks for the medium-file long tail.
-          const useMultipart =
-            process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT === "s3" &&
-            file.size > MULTIPART_SIZE_THRESHOLD;
+          // Files above the multipart threshold PUT directly to storage using
+          // pre-signed part URLs; smaller files use resumable TUS uploads.
+          const useMultipart = file.size > MULTIPART_SIZE_THRESHOLD;
 
           let storageKey: string;
           let storageFileName: string;
@@ -1051,7 +963,8 @@ export default function UploadZone({
                   },
                   body: JSON.stringify({
                     documentId: document.id,
-                    folderPathName: dataroomUploadPathName || fileUploadPathName,
+                    folderPathName:
+                      dataroomUploadPathName || fileUploadPathName,
                   }),
                 },
               );
@@ -1107,7 +1020,6 @@ export default function UploadZone({
             dataroomId: dataroomId,
             $set: {
               teamId: teamInfo?.currentTeam?.id,
-              teamPlan: plan,
             },
           });
           const dataroomDocumentId = dataroomResponse?.ok
@@ -1133,7 +1045,10 @@ export default function UploadZone({
       });
 
       try {
-        const results = await processWithConcurrency(uploadTasks, UPLOAD_CONCURRENCY);
+        const results = await processWithConcurrency(
+          uploadTasks,
+          UPLOAD_CONCURRENCY,
+        );
 
         mutateQueue.enqueue(
           `/api/teams/${teamInfo?.currentTeam?.id}/${endpointTargetType}?root=true`,
@@ -1174,10 +1089,7 @@ export default function UploadZone({
         const uploadedFolders: UploadedTopLevelFolder[] = Array.from(
           itemGroups.values(),
         )
-          .filter(
-            (group) =>
-              group.isFolder && !!group.dataroomFolderId,
-          )
+          .filter((group) => group.isFolder && !!group.dataroomFolderId)
           .map((group) => ({
             dataroomFolderId: group.dataroomFolderId!,
             name: group.name,
@@ -1196,11 +1108,6 @@ export default function UploadZone({
       onUploadAborted,
       endpointTargetType,
       fileSizeLimits,
-      isFree,
-      isTrial,
-      isPaused,
-      hasDocumentLimit,
-      remainingDocuments,
       dataroomId,
       replicateDataroomFolders,
     ],
@@ -1215,21 +1122,18 @@ export default function UploadZone({
 
       let preliminaryItems: { name: string; isFolder: boolean }[] | undefined;
       if ("dataTransfer" in event && event.dataTransfer) {
-        preliminaryItems = Array.from(
-          event.dataTransfer.items,
-          (item) => {
-            const entry =
-              (typeof item?.webkitGetAsEntry === "function" &&
-                item.webkitGetAsEntry()) ??
-              (typeof (item as any)?.getAsEntry === "function" &&
-                (item as any).getAsEntry()) ??
-              null;
-            return {
-              name: entry?.name ?? (item.type || "Unknown"),
-              isFolder: entry?.isDirectory ?? false,
-            };
-          },
-        ).filter((e) => e.name !== "Unknown");
+        preliminaryItems = Array.from(event.dataTransfer.items, (item) => {
+          const entry =
+            (typeof item?.webkitGetAsEntry === "function" &&
+              item.webkitGetAsEntry()) ??
+            (typeof (item as any)?.getAsEntry === "function" &&
+              (item as any).getAsEntry()) ??
+            null;
+          return {
+            name: entry?.name ?? (item.type || "Unknown"),
+            isFolder: entry?.isDirectory ?? false,
+          };
+        }).filter((e) => e.name !== "Unknown");
       } else if (
         "target" in event &&
         event.target instanceof HTMLInputElement &&
@@ -1244,11 +1148,7 @@ export default function UploadZone({
 
       fileLimitTruncatedRef.current = false;
       const maxFilesPerUpload = fileSizeLimits.maxFiles ?? 150;
-      const planDocumentLimit =
-        hasDocumentLimit && isFinite(remainingDocuments)
-          ? Math.max(0, remainingDocuments)
-          : Infinity;
-      const fileLimit = Math.min(maxFilesPerUpload, planDocumentLimit);
+      const fileLimit = maxFilesPerUpload;
 
       if (fileLimit <= 0) return [];
 
@@ -1335,7 +1235,10 @@ export default function UploadZone({
           if (entry.isDirectory) {
             if (entry.name.trim() === "") {
               setRejectedFiles((prev) => [
-                { fileName: entry.name, message: "Folder name cannot be empty" },
+                {
+                  fileName: entry.name,
+                  message: "Folder name cannot be empty",
+                },
                 ...prev,
               ]);
               return;
@@ -1411,8 +1314,7 @@ export default function UploadZone({
         if (filesToBePassedToOnDrop.length >= fileLimit) {
           for (let j = i; j < allFiles.length; j++) {
             const skipped = allFiles[j];
-            const list =
-              skippedPerTopLevel.get(skipped.topLevelName) ?? [];
+            const list = skippedPerTopLevel.get(skipped.topLevelName) ?? [];
             list.push(
               skipped.entry.fullPath.startsWith("/")
                 ? skipped.entry.fullPath.substring(1)
@@ -1492,8 +1394,8 @@ export default function UploadZone({
         for (const [name, paths] of skippedPerTopLevel) {
           skippedEntries.push({
             fileName: `${name}: ${paths.length} file${paths.length !== 1 ? "s" : ""} not uploaded`,
-            message: "Document limit reached",
-            reason: "plan-limit",
+            message: `Maximum ${maxFilesPerUpload} files per upload`,
+            reason: "max-files",
             skippedFileNames: paths,
           });
         }
@@ -1509,8 +1411,6 @@ export default function UploadZone({
       dataroomName,
       setRejectedFiles,
       acceptableDropZoneFileTypes,
-      hasDocumentLimit,
-      remainingDocuments,
       fileSizeLimits,
       replicateDataroomFolders,
       onTraversalStart,
@@ -1534,11 +1434,7 @@ export default function UploadZone({
 
       fileLimitTruncatedRef.current = false;
       const maxFilesPerUpload = fileSizeLimits.maxFiles ?? 150;
-      const planDocumentLimit =
-        hasDocumentLimit && isFinite(remainingDocuments)
-          ? Math.max(0, remainingDocuments)
-          : Infinity;
-      const fileLimit = Math.min(maxFilesPerUpload, planDocumentLimit);
+      const fileLimit = maxFilesPerUpload;
 
       if (fileLimit <= 0) {
         onUploadAborted?.();
@@ -1561,21 +1457,16 @@ export default function UploadZone({
         topLevelNames.map((name) => ({ name, isFolder: true })),
       );
 
-      // Filter against the plan's accept map BEFORE we create any folders
+      // Filter against the accept map BEFORE we create any folders
       // server-side or sign any S3 uploads. The folder picker bypasses
       // react-dropzone's `accept` validation that the drag-drop and
-      // multi-file flows rely on, so without this gate a free-plan user
-      // could pick a folder containing paid-only file types (e.g. .docx,
-      // .pptx) and walk the whole upload pipeline — bytes would PUT to S3
-      // and only be rejected at document-creation time. Also handles the
+      // multi-file flows rely on, so without this gate unsupported files
+      // would walk the whole upload pipeline. Also handles the
       // Firefox empty-MIME folder-picker case the same way the drag-drop
       // walker does so consistent files reach `onDrop`.
       const inputFiles: File[] = [];
       const relByFile = new Map<File, string>();
-      const rejectedTypePerTopLevel = new Map<
-        string,
-        { paths: string[]; supportedOnPaid: boolean }
-      >();
+      const rejectedTypePerTopLevel = new Map<string, { paths: string[] }>();
       for (const raw of rawFiles) {
         const rel = (raw as any).webkitRelativePath || raw.name;
         const segments = rel.split("/").filter((s: string) => s.length > 0);
@@ -1595,20 +1486,9 @@ export default function UploadZone({
           raw,
           acceptableDropZoneFileTypes,
         );
-        if (!isAcceptableForPlan(candidate, acceptableDropZoneFileTypes)) {
-          const supportedOnPaid = isAcceptableForPlan(
-            candidate,
-            allAcceptableDropZoneMimeTypes,
-          );
-          const entry = rejectedTypePerTopLevel.get(top) ?? {
-            paths: [],
-            supportedOnPaid: false,
-          };
+        if (!isAcceptableFileType(candidate, acceptableDropZoneFileTypes)) {
+          const entry = rejectedTypePerTopLevel.get(top) ?? { paths: [] };
           entry.paths.push(rel);
-          // Treat the group as "paid-only" if ANY rejected file in it would
-          // be accepted on a paid plan — surfaces the upgrade-friendly
-          // message instead of a generic "unsupported" one.
-          entry.supportedOnPaid = entry.supportedOnPaid || supportedOnPaid;
           rejectedTypePerTopLevel.set(top, entry);
           continue;
         }
@@ -1618,19 +1498,13 @@ export default function UploadZone({
 
       if (rejectedTypePerTopLevel.size > 0) {
         const rejectedEntries: RejectedFile[] = [];
-        for (const [name, { paths, supportedOnPaid }] of rejectedTypePerTopLevel) {
-          // Only a genuine plan limit when the file type would be accepted on a
-          // paid plan and the user is actually on a free plan. Otherwise the
-          // type is simply unsupported, so upgrading wouldn't help.
-          const isPlanLimited = isFree && !isTrial && supportedOnPaid;
+        for (const [name, { paths }] of rejectedTypePerTopLevel) {
           rejectedEntries.push({
             fileName: `${name}: ${paths.length} file${
               paths.length !== 1 ? "s" : ""
             } not uploaded`,
-            message: isPlanLimited
-              ? "File type not supported on free plan"
-              : "File type not supported",
-            reason: isPlanLimited ? "plan-limit" : "file-type",
+            message: "File type not supported",
+            reason: "file-type",
             skippedFileNames: paths,
           });
         }
@@ -1700,7 +1574,8 @@ export default function UploadZone({
 
       for (let i = 0; i < inputFiles.length; i++) {
         const file = inputFiles[i] as FileWithPaths;
-        const rel = relByFile.get(file) ?? (file as any).webkitRelativePath ?? file.name;
+        const rel =
+          relByFile.get(file) ?? (file as any).webkitRelativePath ?? file.name;
         const parts: string[] = rel
           .split("/")
           .filter((s: string) => s.length > 0);
@@ -1762,8 +1637,8 @@ export default function UploadZone({
         for (const [name, paths] of skippedPerTopLevel) {
           skippedEntries.push({
             fileName: `${name}: ${paths.length} file${paths.length !== 1 ? "s" : ""} not uploaded`,
-            message: "Document limit reached",
-            reason: "plan-limit",
+            message: `Maximum ${maxFilesPerUpload} files per upload`,
+            reason: "max-files",
             skippedFileNames: paths,
           });
         }
@@ -1784,10 +1659,6 @@ export default function UploadZone({
       dataroomName,
       replicateDataroomFolders,
       fileSizeLimits,
-      hasDocumentLimit,
-      remainingDocuments,
-      isFree,
-      isTrial,
       onDrop,
       onTraversalStart,
       onUploadAborted,
@@ -1874,7 +1745,10 @@ export default function UploadZone({
           disabled={disabled}
           aria-hidden="true"
           tabIndex={-1}
-          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          {...({ webkitdirectory: "", directory: "" } as Record<
+            string,
+            string
+          >)}
         />
 
         {isDragActive && (
@@ -1885,9 +1759,7 @@ export default function UploadZone({
                   Drop your file(s) here
                 </span>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  {isFree && !isTrial
-                    ? `Only *.pdf, *.xls, *.xlsx, *.csv, *.tsv, *.ods, *.png, *.jpeg, *.jpg`
-                    : `Only *.pdf, *.pptx, *.docx, *.xlsx, *.xls, *.csv, *.tsv, *.ods, *.ppt, *.odp, *.doc, *.odt, *.md, *.dwg, *.dxf, *.png, *.jpg, *.jpeg, *.mp4, *.mov, *.avi, *.webm, *.ogg, *.log${htmlDocumentsEnabled ? ", *.html, *.htm" : ""}`}
+                  {`Only *.pdf, *.pptx, *.docx, *.xlsx, *.xls, *.csv, *.tsv, *.ods, *.ppt, *.odp, *.doc, *.odt, *.md, *.dwg, *.dxf, *.png, *.jpg, *.jpeg, *.mp4, *.mov, *.avi, *.webm, *.ogg, *.log${htmlDocumentsEnabled ? ", *.html, *.htm" : ""}`}
                 </p>
               </div>
             </div>

@@ -1,6 +1,6 @@
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 
 import prisma from "@/lib/prisma";
+import { constructLinkUrl } from "@/lib/utils/link-url";
 import { log } from "@/lib/utils";
 import { sendWebhooks } from "@/lib/webhook/send-webhooks";
 
@@ -21,24 +21,6 @@ export async function sendLinkViewWebhook({
 
     if (!viewId || !linkId || !teamId) {
       throw new Error("Missing required parameters");
-    }
-
-    // check if team is on paid plan
-    const team = await prisma.team.findUnique({
-      where: { id: teamId },
-      select: { plan: true },
-    });
-
-    if (team?.plan === "free" || team?.plan === "pro") {
-      // team is not on a webhook-eligible plan, so we don't send webhooks
-      return;
-    }
-
-    // check if team is paused
-    const teamIsPaused = await isTeamPausedById(teamId);
-    if (teamIsPaused) {
-      // team is paused, so we don't send webhooks
-      return;
     }
 
     // Get webhooks for team
@@ -73,12 +55,9 @@ export async function sendLinkViewWebhook({
     // Prepare link data for webhook
     const linkData = {
       id: link.id,
-      url: link.domainId
-        ? `https://${link.domainSlug}/${link.slug}`
-        : `https://www.papermark.com/view/${link.id}`,
-      domain:
-        link.domainId && link.domainSlug ? link.domainSlug : "papermark.com",
-      key: link.domainId && link.slug ? link.slug : `view/${link.id}`,
+      url: constructLinkUrl(link),
+      domain: new URL(process.env.NEXT_PUBLIC_BASE_URL as string).host,
+      key: `view/${link.id}`,
       name: link.name,
       expiresAt: link.expiresAt?.toISOString() || null,
       hasPassword: !!link.password,
@@ -92,7 +71,6 @@ export async function sendLinkViewWebhook({
       enabledFeedback: link.enableFeedback ?? false,
       enabledQuestion: link.enableQuestion ?? false,
       enabledScreenshotProtection: link.enableScreenshotProtection ?? false,
-      enabledConfidentialView: link.enableConfidentialView ?? false,
       enabledAgreement: link.enableAgreement ?? false,
       enabledWatermark: link.enableWatermark ?? false,
       metaTitle: link.metaTitle,

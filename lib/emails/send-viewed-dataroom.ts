@@ -1,6 +1,6 @@
 import ViewedDataroomEmail from "@/components/emails/viewed-dataroom";
 
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 export const sendViewedDataroomEmail = async ({
   ownerEmail,
@@ -41,8 +41,6 @@ export const sendViewedDataroomEmail = async ({
       cc: teamMembers,
       subject: subjectLine,
       react: emailTemplate,
-      test: process.env.NODE_ENV === "development",
-      system: true,
     });
 
     return { success: true, data };

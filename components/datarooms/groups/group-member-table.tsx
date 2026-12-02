@@ -1,24 +1,17 @@
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { useUninvitedMembers } from "@/ee/features/dataroom-invitations/lib/swr/use-dataroom-invitations";
 import {
-  MailCheckIcon,
   MoreHorizontalIcon,
   PlusCircleIcon,
-  SendIcon,
   UserXIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { usePlan } from "@/lib/swr/use-billing";
-import { useDataroom } from "@/lib/swr/use-dataroom";
 import { useDataroomGroup } from "@/lib/swr/use-dataroom-groups";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -38,10 +31,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TimestampTooltip } from "@/components/ui/timestamp-tooltip";
 import { VisitorAvatar } from "@/components/visitors/visitor-avatar";
 
-import { InviteViewersModal } from "../../../ee/features/dataroom-invitations/components/invite-viewers-modal";
 import { AddGroupMemberModal } from "./add-member-modal";
 
 export default function GroupMemberTable({
@@ -53,22 +44,10 @@ export default function GroupMemberTable({
 }) {
   const teamInfo = useTeam();
   const teamId = teamInfo?.currentTeam?.id;
-  const { dataroom } = useDataroom();
   const { viewerGroupMembers, viewerGroupDomains, viewerGroupAllowAll } =
     useDataroomGroup();
-  const {
-    uninvitedCount,
-    uninvitedEmails,
-    mutate: mutateUninvited,
-  } = useUninvitedMembers(dataroomId, groupId);
-  const { isDatarooms, isDataroomsPlus, isTrial } = usePlan();
-  const { isFeatureEnabled } = useFeatureFlags();
-  const canInviteViewers =
-    isDataroomsPlus ||
-    ((isDatarooms || isTrial) && isFeatureEnabled("dataroomInvitations"));
 
   const [addMembersOpen, setAddMembersOpen] = useState<boolean>(false);
-  const [inviteOpen, setInviteOpen] = useState<boolean>(false);
 
   const groupKey = teamId
     ? `/api/teams/${teamId}/datarooms/${dataroomId}/groups/${groupId}`
@@ -191,20 +170,6 @@ export default function GroupMemberTable({
                 <PlusCircleIcon className="h-4 w-4" />
                 Add members
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setInviteOpen(true)}
-                className="relative h-8 gap-1"
-              >
-                <SendIcon className="h-4 w-4" />
-                Invite via email
-                {canInviteViewers && uninvitedCount > 0 ? (
-                  <Badge variant="notification" className="ml-1">
-                    {uninvitedCount}
-                  </Badge>
-                ) : null}
-              </Button>
             </div>
           </div>
         </div>
@@ -285,7 +250,6 @@ export default function GroupMemberTable({
                     ))}
                   {viewerGroupMembers ? (
                     viewerGroupMembers.map((viewer) => {
-                      const latestInvitation = viewer.viewer.invitations?.[0];
                       return (
                         <TableRow key={viewer.id} className="group/row">
                           {/* Name */}
@@ -298,15 +262,6 @@ export default function GroupMemberTable({
                                 <div className="focus:outline-none">
                                   <p className="flex items-center gap-x-2 overflow-visible text-sm font-medium text-gray-800 dark:text-gray-200">
                                     {viewer.viewer.email}
-                                    {latestInvitation && (
-                                      <TimestampTooltip
-                                        timestamp={latestInvitation.sentAt}
-                                        side="right"
-                                        rows={["local", "utc"]}
-                                      >
-                                        <MailCheckIcon className="h-4 w-4 text-blue-500 hover:text-blue-600" />
-                                      </TimestampTooltip>
-                                    )}
                                   </p>
                                 </div>
                               </div>
@@ -371,26 +326,6 @@ export default function GroupMemberTable({
         groupId={groupId}
         open={addMembersOpen}
         setOpen={setAddMembersOpen}
-      />
-      <InviteViewersModal
-        open={inviteOpen}
-        setOpen={(next) => {
-          setInviteOpen(next);
-          if (!next) {
-            mutateUninvited();
-          }
-        }}
-        dataroomId={dataroomId}
-        dataroomName={dataroom?.name ?? "this dataroom"}
-        groupId={groupId}
-        defaultEmails={uninvitedEmails}
-        canSend={canInviteViewers}
-        onSuccess={() => {
-          if (groupKey) {
-            mutate(groupKey);
-          }
-          mutateUninvited();
-        }}
       />
     </>
   );

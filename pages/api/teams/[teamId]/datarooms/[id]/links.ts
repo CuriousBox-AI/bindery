@@ -74,9 +74,6 @@ export default async function handle(
           visitorGroups: {
             select: { visitorGroupId: true },
           },
-          dataroom: {
-            select: { brandId: true },
-          },
           _count: {
             select: { views: { where: { viewType: "DATAROOM_VIEW" } } },
           },
@@ -91,28 +88,6 @@ export default async function handle(
             // Decrypt the password if it exists
             if (link.password !== null) {
               link.password = decryptEncrpytedPassword(link.password);
-            }
-            if (link.enableUpload) {
-              const allowedIds = Array.isArray(link.uploadFolderIds)
-                ? link.uploadFolderIds.filter(
-                    (id): id is string => typeof id === "string" && !!id,
-                  )
-                : [];
-
-              if (allowedIds.length > 0) {
-                const folders = await prisma.dataroomFolder.findMany({
-                  where: {
-                    id: { in: allowedIds },
-                    dataroomId,
-                  },
-                  select: { id: true, name: true, path: true },
-                });
-                // Preserve the admin-selected order when possible.
-                const byId = new Map(folders.map((f) => [f.id, f]));
-                link.uploadFolders = allowedIds
-                  .map((id) => byId.get(id))
-                  .filter((f): f is (typeof folders)[number] => !!f);
-              }
             }
             const tags = await prisma.tag.findMany({
               where: {

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { constructLinkUrl } from "@/lib/utils/link-url";
 import {
   DigestBatch,
   popDigestQueue,
@@ -53,9 +54,6 @@ async function processBatch(batch: DigestBatch, frequency: "daily" | "weekly") {
             link: {
               select: {
                 id: true,
-                slug: true,
-                domainSlug: true,
-                domainId: true,
               },
             },
           },
@@ -97,12 +95,7 @@ async function processBatch(batch: DigestBatch, frequency: "daily" | "weekly") {
   }));
 
   const link = viewer.views[0]?.link;
-  let linkUrl: string | undefined;
-  if (link?.domainId && link.domainSlug && link.slug) {
-    linkUrl = `https://${link.domainSlug}/${link.slug}`;
-  } else if (link) {
-    linkUrl = `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
-  }
+  const linkUrl = link ? constructLinkUrl(link) : undefined;
 
   if (!linkUrl) return;
 

@@ -14,10 +14,13 @@ export const STAGGER_CHILD_VARIANTS = {
   },
 };
 
-export const PAPERMARK_HEADERS = {
+/** Public source of the running version (AGPL §13). Set at build time. */
+export const SOURCE_CODE_URL =
+  process.env.NEXT_PUBLIC_SOURCE_CODE_URL || "https://github.com/bindery-app/bindery";
+
+export const BINDERY_HEADERS = {
   headers: {
-    "x-powered-by":
-      "Papermark - Secure Data Room Infrastructure for the modern web",
+    "x-powered-by": "Bindery",
   },
 };
 

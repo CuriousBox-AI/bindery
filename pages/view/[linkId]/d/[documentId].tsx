@@ -3,11 +3,8 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useState } from "react";
 
-import { DataroomBrand } from "@prisma/client";
 import Cookies from "js-cookie";
 import { useSession } from "next-auth/react";
-import { ExtendedRecordMap } from "notion-types";
-import { parsePageId } from "notion-utils";
 import z from "zod";
 
 import { fetchLinkDataById } from "@/lib/api/links/link-data";
@@ -17,13 +14,7 @@ import {
   type ViewerI18nPageProps,
   buildViewerI18nPageProps,
 } from "@/lib/i18n/viewer-page-props";
-import notion from "@/lib/notion";
-import {
-  addSignedUrls,
-  fetchMissingPageReferences,
-  normalizeRecordMap,
-} from "@/lib/notion/utils";
-import { CustomUser, LinkWithDataroomDocument, NotionTheme } from "@/lib/types";
+import { CustomUser, LinkWithDataroomDocument } from "@/lib/types";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import CustomMetaTag from "@/components/view/custom-metatag";
@@ -34,16 +25,10 @@ import { ViewerNotFound } from "@/components/view/viewer-not-found";
 type DataroomDocumentLinkData = {
   linkType: "DATAROOM_LINK";
   link: LinkWithDataroomDocument;
-  brand: DataroomBrand | null;
 };
 
 type DataroomDocumentProps = Partial<ViewerI18nPageProps> & {
   linkData: DataroomDocumentLinkData;
-  notionData: {
-    rootNotionPageId: string | null;
-    recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null;
-  };
   meta: {
     enableCustomMetatag: boolean;
     metaTitle: string | null;
@@ -54,24 +39,17 @@ type DataroomDocumentProps = Partial<ViewerI18nPageProps> & {
   };
   showPoweredByBanner: boolean;
   showAccountCreationSlide: boolean;
-  useAdvancedExcelViewer: boolean;
   hideFooterOnAccessForm: boolean;
-  logoOnAccessForm: boolean;
   textSelectionEnabled?: boolean;
-  frozen?: boolean;
   error?: boolean;
 };
 
 function DataroomDocumentViewPageInner({
-  frozen,
   linkData,
-  notionData,
   meta,
   showPoweredByBanner,
   showAccountCreationSlide,
-  useAdvancedExcelViewer,
   hideFooterOnAccessForm,
-  logoOnAccessForm,
   textSelectionEnabled,
   error,
 }: DataroomDocumentProps) {
@@ -84,7 +62,7 @@ function DataroomDocumentViewPageInner({
   useEffect(() => {
     // Retrieve token from cookie on component mount
     const cookieToken = Cookies.get(`pm_drs_flag_${router.query.linkId}`);
-    const storedEmail = window.localStorage.getItem("papermark.email");
+    const storedEmail = window.localStorage.getItem("bindery.email");
     if (cookieToken) {
       setStoredToken(cookieToken);
       if (storedEmail) {
@@ -99,10 +77,6 @@ function DataroomDocumentViewPageInner({
         <LoadingSpinner className="h-20 w-20" />
       </div>
     );
-  }
-
-  if (frozen) {
-    return <ViewerNotFound reason="dataroomClosed" />;
   }
 
   if (error) {
@@ -121,7 +95,7 @@ function DataroomDocumentViewPageInner({
     preview?: string;
   };
   const disableEditPassword = !!disableEditEmail && !!urlPasscode;
-  const { link, brand } = linkData;
+  const { link } = linkData;
 
   // Render the document view for DATAROOM_LINK
   if (!linkData || status === "loading" || router.isFallback) {
@@ -130,10 +104,7 @@ function DataroomDocumentViewPageInner({
         <CustomMetaTag
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
-          title={
-            meta.metaTitle ??
-            `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
-          }
+          title={meta.metaTitle ?? `${link?.dataroomDocument?.document?.name}`}
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
           url={meta.metaUrl ?? ""}
@@ -171,10 +142,7 @@ function DataroomDocumentViewPageInner({
       <CustomMetaTag
         favicon={meta.metaFavicon}
         enableBranding={meta.enableCustomMetatag ?? false}
-        title={
-          meta.metaTitle ??
-          `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
-        }
+        title={meta.metaTitle ?? `${link?.dataroomDocument?.document?.name}`}
         description={meta.metaDescription ?? null}
         imageUrl={meta.metaImage ?? null}
         url={meta.metaUrl ?? ""}
@@ -184,15 +152,11 @@ function DataroomDocumentViewPageInner({
         userEmail={verifiedEmail ?? storedEmail ?? userEmail}
         userId={userId}
         isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-        notionData={notionData}
-        brand={brand}
-        useAdvancedExcelViewer={useAdvancedExcelViewer}
         previewToken={previewToken}
         disableEditEmail={!!disableEditEmail}
         urlPasscode={urlPasscode}
         disableEditPassword={disableEditPassword}
         hideFooterOnAccessForm={hideFooterOnAccessForm}
-        logoOnAccessForm={logoOnAccessForm}
         token={storedToken}
         verifiedEmail={verifiedEmail}
         preview={!!preview}
@@ -230,18 +194,11 @@ export async function getStaticProps(context: GetStaticPropsContext) {
       dataroomDocumentId: documentId,
     });
 
-    if (result.status === "frozen") {
-      return {
-        props: { frozen: true },
-        revalidate: 10,
-      };
-    }
-
     if (result.status !== "ok") {
       return { notFound: true };
     }
 
-    const { linkType, link, brand, publicMeta } = result;
+    const { linkType, link, publicMeta } = result;
 
     if (!link || !linkType) {
       return { notFound: true };
@@ -251,50 +208,22 @@ export async function getStaticProps(context: GetStaticPropsContext) {
       return { notFound: true };
     }
 
-    let pageId = null;
-    let recordMap = null;
-    let theme = null;
+    const {
+      type: _type,
+      file: _file,
+      ...versionWithoutTypeAndFile
+    } = link.dataroomDocument.document.versions[0];
 
-    const { type, file, ...versionWithoutTypeAndFile } =
-      link.dataroomDocument.document.versions[0];
+    const { teamId, team: _team, ...linkData } = link;
 
-    if (type === "notion") {
-      theme = new URL(file).searchParams.get("mode");
-      const notionPageId = parsePageId(file, { uuid: false });
-      if (!notionPageId) {
-        return {
-          notFound: true,
-        };
-      }
-
-      pageId = notionPageId;
-      recordMap = await notion.getPage(pageId, { signFileUrls: false });
-      // Fetch missing page references that are embedded in rich text (e.g., table cells with multiple page links)
-      await fetchMissingPageReferences(recordMap);
-      // Normalize double-nested block structures from the Notion API
-      normalizeRecordMap(recordMap);
-      // TODO: separately sign the file urls until PR merged and published; ref: https://github.com/NotionX/react-notion-x/issues/580#issuecomment-2542823817
-      await addSignedUrls({ recordMap });
-    }
-
-    const { teamId, team, ...linkData } = link;
-
-    const { advancedExcelEnabled, ...linkDocument } =
-      linkData.dataroomDocument.document;
+    const linkDocument = linkData.dataroomDocument.document;
 
     // Check feature flags
     const featureFlags = await getFeatureFlags({ teamId: teamId || undefined });
     const textSelectionEnabled = featureFlags.textSelection;
-    const logoOnAccessFormEnabled = featureFlags.logoOnAccessForm;
     const hideFooterOnAccessFormEnabled = featureFlags.hideFooterOnAccessForm;
 
-    const defaultLanguage =
-      brand && "defaultLanguage" in brand ? brand.defaultLanguage : undefined;
-    const i18nProps = await buildViewerI18nPageProps(
-      typeof defaultLanguage === "string" || defaultLanguage === null
-        ? { defaultLanguage }
-        : null,
-    );
+    const i18nProps = await buildViewerI18nPageProps(null);
 
     return {
       props: {
@@ -311,12 +240,6 @@ export async function getStaticProps(context: GetStaticPropsContext) {
               },
             },
           },
-          brand,
-        },
-        notionData: {
-          rootNotionPageId: null, // do not pass rootNotionPageId to the client
-          recordMap,
-          theme,
         },
         meta: {
           enableCustomMetatag: publicMeta.enableCustomMetatag,
@@ -324,17 +247,15 @@ export async function getStaticProps(context: GetStaticPropsContext) {
           metaDescription: publicMeta.metaDescription,
           metaImage: publicMeta.metaImage,
           metaFavicon: publicMeta.metaFavicon,
-          metaUrl: `https://www.papermark.com/view/${linkId}`,
+          metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
         },
         showPoweredByBanner: false,
         showAccountCreationSlide: false,
-        useAdvancedExcelViewer: advancedExcelEnabled,
         hideFooterOnAccessForm: hideFooterOnAccessFormEnabled,
-        logoOnAccessForm: logoOnAccessFormEnabled,
         textSelectionEnabled,
         ...i18nProps,
       },
-      revalidate: brand || recordMap ? 10 : 60,
+      revalidate: 60,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

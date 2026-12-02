@@ -58,7 +58,6 @@ type Viewer = {
   agreement?: { name: string; signed: boolean } | null;
   status?: VisitorStatus;
   invitedAt?: Date | null;
-  invitationStatus?: string | null;
   accessSources?: VisitorAccessSource[];
 };
 
@@ -234,7 +233,6 @@ export function ContactsTable({
             <VisitorStatusBadge
               status={row.original.status}
               invitedAt={row.original.invitedAt}
-              invitationStatus={row.original.invitationStatus}
               accessSources={row.original.accessSources}
             />
           ) : null,

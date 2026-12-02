@@ -1,18 +1,13 @@
 import { useRouter } from "next/router";
 
-import { useState } from "react";
-
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { LinkPreset } from "@prisma/client";
 import { format } from "date-fns";
 import { CircleHelpIcon, SettingsIcon } from "lucide-react";
 import useSWR from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { fetcher } from "@/lib/utils";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import AppLayout from "@/components/layouts/app";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
@@ -30,8 +25,6 @@ export default function Presets() {
   const router = useRouter();
   const teamInfo = useTeam();
 
-  const { isBusiness, isDatarooms, isDataroomsPlus, isTrial } = usePlan();
-
   const {
     data: presets,
     error,
@@ -43,14 +36,12 @@ export default function Presets() {
     fetcher,
   );
 
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-
   return (
     <AppLayout>
       <main className="relative mx-2 mb-10 mt-4 space-y-8 overflow-hidden px-1 sm:mx-3 md:mx-5 md:mt-5 lg:mx-7 lg:mt-8 xl:mx-10">
         <SettingsHeader />
         <div className="rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-          <div className="flex flex-col items-start justify-between gap-3 border-b border-gray-200 p-5 sm:flex-row sm:items-center sm:p-6 dark:border-gray-800">
+          <div className="flex flex-col items-start justify-between gap-3 border-b border-gray-200 p-5 dark:border-gray-800 sm:flex-row sm:items-center sm:p-6">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
@@ -64,21 +55,12 @@ export default function Presets() {
                 Configure and save presets for your links.
               </p>
             </div>
-            {isTrial || isBusiness || isDatarooms || isDataroomsPlus ? (
-              <Button
-                onClick={() => router.push("/settings/presets/new")}
-                className="shrink-0 whitespace-nowrap bg-gray-900 text-gray-50 hover:bg-gray-900/90"
-              >
-                Create Preset
-              </Button>
-            ) : (
-              <Button
-                onClick={() => setShowUpgradeModal(true)}
-                className="shrink-0 whitespace-nowrap bg-gray-900 text-gray-50 hover:bg-gray-900/90"
-              >
-                Upgrade
-              </Button>
-            )}
+            <Button
+              onClick={() => router.push("/settings/presets/new")}
+              className="shrink-0 whitespace-nowrap bg-gray-900 text-gray-50 hover:bg-gray-900/90"
+            >
+              Create Preset
+            </Button>
           </div>
 
           {/* Presets List */}
@@ -149,12 +131,6 @@ export default function Presets() {
           )}
         </div>
       </main>
-      <UpgradePlanModal
-        clickedPlan={PlanEnum.Business}
-        trigger="presets_page"
-        open={showUpgradeModal}
-        setOpen={setShowUpgradeModal}
-      />
     </AppLayout>
   );
 }

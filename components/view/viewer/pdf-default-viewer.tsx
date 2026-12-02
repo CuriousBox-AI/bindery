@@ -12,7 +12,9 @@ import Nav from "@/components/view/nav";
 
 import { AwayPoster } from "./away-poster";
 
-pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+// Serve the PDF.js worker locally (public/vendor) instead of a third-party CDN.
+// Keep in sync with the pdfjs-dist version pinned by react-pdf.
+pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.js";
 
 export default function PDFViewer(props: any) {
   const { isPreview, linkId, documentId, viewId } = props.navData;

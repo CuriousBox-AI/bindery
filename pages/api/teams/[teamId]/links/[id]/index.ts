@@ -1,7 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { customAlphabet } from "nanoid";
 import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
@@ -39,24 +38,11 @@ export default async function handle(
         select: {
           teamId: true,
           role: true,
-          team: {
-            select: {
-              plan: true,
-            },
-          },
         },
       });
 
       if (!teamAccess) {
         return res.status(401).end("Unauthorized");
-      }
-
-      // Check if team is on free plan
-      if (teamAccess.team.plan === "free") {
-        return res.status(403).json({
-          error:
-            "Link deletion is not available on the free plan. Please upgrade to delete links.",
-        });
       }
 
       // Find the link and verify it belongs to this team
@@ -68,7 +54,6 @@ export default async function handle(
         },
         select: {
           id: true,
-          slug: true,
         },
       });
 
@@ -76,14 +61,7 @@ export default async function handle(
         return res.status(404).json({ error: "Link not found" });
       }
 
-      // Generate a random suffix for the deleted slug to free up the original slug
-      const generateDeletedSuffix = customAlphabet(
-        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-        6,
-      );
-
-      // Soft delete the link by setting deletedAt and isArchived,
-      // and rename the slug so the original can be reused
+      // Soft delete the link
       await prisma.link.update({
         where: {
           id: linkId,
@@ -91,9 +69,6 @@ export default async function handle(
         data: {
           deletedAt: new Date(),
           isArchived: true,
-          ...(linkToDelete.slug && {
-            slug: `${linkToDelete.slug}-DELETED-${generateDeletedSuffix()}`,
-          }),
         },
       });
 

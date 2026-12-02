@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 
-import useSWRImmutable from "swr/immutable";
-
 import { Progress } from "@/components/ui/progress";
 
-import { cn, fetcher } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useDocumentProgressStatus } from "@/lib/utils/use-progress-status";
 
 const QUEUED_MESSAGES = [
@@ -26,13 +24,8 @@ export default function FileProcessStatusBar({
   onProcessingChange?: (processing: boolean) => void;
 }) {
   const [messageIndex, setMessageIndex] = useState(0);
-  const { data } = useSWRImmutable<{ publicAccessToken: string }>(
-    `/api/progress-token?documentVersionId=${documentVersionId}`,
-    fetcher,
-  );
-
   const { status: progressStatus, error: progressError } =
-    useDocumentProgressStatus(documentVersionId, data?.publicAccessToken);
+    useDocumentProgressStatus(documentVersionId);
 
   // Update processing state whenever status changes
   useEffect(() => {
@@ -74,9 +67,7 @@ export default function FileProcessStatusBar({
 
   if (
     progressError ||
-    ["FAILED", "CRASHED", "CANCELED", "SYSTEM_FAILURE"].includes(
-      progressStatus.state,
-    )
+    progressStatus.state === "FAILED"
   ) {
     return (
       <Progress

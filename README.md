@@ -1,137 +1,109 @@
-<div align="center">
-  <h1 align="center">Papermark</h1>
-  <h3>The open-source DocSend alternative.</h3>
+# Bindery
 
-<a target="_blank" href="https://www.producthunt.com/posts/papermark-3?utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_souce=badge-papermark"><img src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=411605&amp;theme=light&amp;period=daily" alt="Papermark - The open-source DocSend alternative | Product Hunt" style="width:250px;height:40px"></a>
+Self-hosted document and video sharing with link analytics.
 
-</div>
+Upload a PDF or a video, create a share link, control who can open it, and
+see who viewed what, page by page or second by second. Group files into data
+rooms with per-link file permissions. Everything runs on your own server with
+Docker Compose; the only outside service is SendGrid for email.
 
-<div align="center">
-  <a href="https://www.papermark.com">papermark.com</a>
-</div>
-
-<br/>
-
-<div align="center">
-  <a href="https://github.com/mfts/papermark/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/mfts/papermark"></a>
-  <a href="https://twitter.com/papermarkio"><img alt="Twitter Follow" src="https://img.shields.io/twitter/follow/papermarkio"></a>
-  <a href="https://github.com/mfts/papermark/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPLv3-purple"></a>
-</div>
-
-<br/>
-
-Papermark is the open-source document-sharing alternative to DocSend, featuring built-in analytics and custom domains.
+Bindery is a fork of [Papermark](https://github.com/mfts/papermark). It keeps
+only Papermark's AGPLv3 code: everything upstream ships under its commercial
+`ee` license has been removed, and the pieces Bindery needs were rewritten from
+scratch. See [LICENSE](LICENSE).
 
 ## Features
 
-- **Shareable Links:** Share your documents securely by sending a custom link.
-- **Custom Branding:** Add a custom domain and your own branding.
-- **Analytics:** Gain insights through document tracking and soon page-by-page analytics.
-- **Self-hosted, Open-source:** Host it yourself and customize it as needed.
+- **Documents and videos.** PDF (rendered to pages for fast viewing) and video
+  (optimized with ffmpeg); images and other file types that need no
+  conversion.
+- **Share links.** Password protection, email verification with one-time
+  codes, allow/deny lists, expiry, download control, watermarks, screenshot
+  protection, click-through NDA agreements, custom visitor fields.
+- **Analytics.** Views per link and visitor, time spent per page,
+  completion rate, video watch time, devices, CSV export.
+- **Data rooms.** Folders, viewer groups, and per-link file access (which
+  folders and documents a link may view or download), bulk download as zip.
+- **Teams.** Invite teammates, notifications for views and uploads,
+  outgoing webhooks.
 
-## Demo
+## Architecture
 
-![Papermark Welcome GIF](.github/images/papermark-welcome.gif)
+| Service     | Role                                                  |
+| ----------- | ----------------------------------------------------- |
+| `app`       | Next.js web app and API                               |
+| `worker`    | Background jobs (PDF conversion, video, zips, emails) |
+| `postgres`  | All application data and analytics                    |
+| `redis`     | Job queue, sessions, rate limiting                    |
+| `seaweedfs` | S3-compatible file storage                            |
+| `caddy`     | HTTPS reverse proxy with automatic certificates       |
 
-## Tech Stack
+Files are served to viewers through short-lived presigned URLs on
+`STORAGE_DOMAIN`; the app itself is served on `APP_DOMAIN`.
 
-- [Next.js](https://nextjs.org/) – Framework
-- [TypeScript](https://www.typescriptlang.org/) – Language
-- [Tailwind](https://tailwindcss.com/) – CSS
-- [shadcn/ui](https://ui.shadcn.com) - UI Components
-- [Prisma](https://prisma.io) - ORM [![Made with Prisma](https://made-with.prisma.io/dark.svg)](https://prisma.io)
-- [PostgreSQL](https://www.postgresql.org/) - Database
-- [NextAuth.js](https://next-auth.js.org/) – Authentication
-- [Tinybird](https://tinybird.co) – Analytics
-- [Resend](https://resend.com) – Email
-- [Stripe](https://stripe.com) – Payments
-- [Vercel](https://vercel.com/) – Hosting
+## Deploy
 
-## Getting Started
-
-### Prerequisites
-
-Here's what you need to run Papermark:
-
-- Node.js (version >= 18.17.0)
-- PostgreSQL Database
-- Blob storage (currently [AWS S3](https://aws.amazon.com/s3/) or [Vercel Blob](https://vercel.com/storage/blob))
-- [Resend](https://resend.com) (for sending emails)
-
-### 1. Clone the repository
-
-```shell
-git clone https://github.com/mfts/papermark.git
-cd papermark
-```
-
-### 2. Install npm dependencies
-
-```shell
-npm install
-```
-
-### 3. Copy the environment variables to `.env` and change the values
-
-```shell
-cp .env.example .env
-```
-
-### 4. Initialize the database
-
-```shell
-npm run dev:prisma
-```
-
-### 5. Run the dev server
-
-```shell
-npm run dev
-```
-
-### 6. Open the app in your browser
-
-Visit [http://localhost:3000](http://localhost:3000) in your browser.
-
-## Tinybird Instructions
-
-To prepare the Tinybird database, follow these steps:
-
-0. We use `pipenv` to manage our Python dependencies. If you don't have it installed, you can install it using the following command:
-   ```sh
-   pkgx pipenv
-   ```
-1. Download the Tinybird CLI from [here](https://www.tinybird.co/docs/cli.html) and install it on your system.
-2. After authenticating with the Tinybird CLI, navigate to the `lib/tinybird` directory:
-   ```sh
-   cd lib/tinybird
-   ```
-3. Push the necessary data sources using the following command:
-   ```sh
-   tb push datasources/*
-   tb push endpoints/get_*
-   ```
-4. Don't forget to set the `TINYBIRD_TOKEN` with the appropriate rights in your `.env` file.
-
-#### Updating Tinybird
+Requirements: a Linux server with Docker and Docker Compose, two DNS records
+pointing at it (for example `docs.example.com` and `files.docs.example.com`),
+ports 80 and 443 open, and a SendGrid account with a verified sender.
 
 ```sh
-pipenv shell
-## start: pkgx-specific
-cd ..
-cd papermark
-## end: pkgx-specific
-pipenv update tinybird-cli
+git clone https://github.com/your-account/bindery.git
+cd bindery
+./scripts/setup.sh          # creates .env with random secrets
+$EDITOR .env                # set APP_DOMAIN, STORAGE_DOMAIN, SENDGRID_API_KEY, EMAIL_FROM
+docker compose up -d --build
 ```
 
-## Contributing
+Open `https://APP_DOMAIN`, sign in with your email, and create your team.
+To stop strangers from signing up, set `ALLOWED_SIGNUP_EMAILS` (for example
+`you@example.com,@yourcompany.com`).
 
-Papermark is an open-source project, and we welcome contributions from the community.
+Database migrations run automatically when the app starts. Data lives in
+Docker volumes (`postgres-data`, `seaweedfs-data`, `redis-data`); back up at
+least the first two.
 
-If you'd like to contribute, please fork the repository and make any changes you'd like. Pull requests are warmly welcome.
+### Updating
 
-### Our Contributors ✨
+```sh
+git pull
+docker compose up -d --build
+```
 
-<a href="https://github.com/mfts/papermark/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=mfts/papermark" />
-</a>
+## Development
+
+```sh
+./scripts/setup.sh        # .env with secrets (used by docker compose)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis seaweedfs
+npm install
+# append the localhost settings below to .env, then:
+npx prisma migrate dev
+npx tsx --env-file=.env scripts/ensure-bucket.ts
+npm run dev               # web app on http://localhost:3000
+npm run worker            # background worker, in a second terminal
+```
+
+Local settings to append to `.env` (fill the placeholders from the generated
+values in the same file). In Docker these keys are overridden by
+`docker-compose.yml`, so they don't affect a deployment:
+
+```sh
+NEXT_PUBLIC_BASE_URL=http://localhost:3000
+NEXTAUTH_URL=http://localhost:3000
+POSTGRES_PRISMA_URL=postgresql://bindery:<POSTGRES_PASSWORD>@localhost:5432/bindery
+POSTGRES_PRISMA_URL_NON_POOLING=postgresql://bindery:<POSTGRES_PASSWORD>@localhost:5432/bindery
+REDIS_URL=redis://localhost:6379
+NEXT_PRIVATE_UPLOAD_ENDPOINT=http://localhost:8333
+NEXT_PRIVATE_UPLOAD_PUBLIC_ENDPOINT=http://localhost:8333
+NEXT_PRIVATE_UPLOAD_BUCKET=bindery
+NEXT_PRIVATE_UPLOAD_ACCESS_KEY_ID=<S3_ACCESS_KEY>
+NEXT_PRIVATE_UPLOAD_SECRET_ACCESS_KEY=<S3_SECRET_KEY>
+```
+
+Without SendGrid configured, emails (including login codes) are printed to
+the app log.
+
+## License
+
+[AGPLv3](LICENSE). If you run a modified version for others, you must offer
+them its source code; set `SOURCE_CODE_URL` so the app links to it.

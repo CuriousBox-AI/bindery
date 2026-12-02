@@ -4,7 +4,6 @@ import { fetcher } from "@/lib/utils";
 
 interface TeamSettings {
   replicateDataroomFolders: boolean;
-  enableExcelAdvancedMode: boolean;
   timezone: string;
 }
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-import { Brand, DataroomBrand } from "@prisma/client";
 import { Trans, useTranslation } from "react-i18next";
 
 import { useMediaQuery } from "@/lib/utils/use-media-query";
@@ -24,7 +23,6 @@ export default function EmailVerificationMessage({
   setCode,
   isInvalidCode,
   setIsInvalidCode,
-  brand,
 }: {
   onSubmitHandler: React.FormEventHandler<HTMLFormElement>;
   data: DEFAULT_ACCESS_FORM_TYPE;
@@ -33,10 +31,9 @@ export default function EmailVerificationMessage({
   setCode: (code: string | null) => void;
   isInvalidCode: boolean;
   setIsInvalidCode: (invalidCode: boolean) => void;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
 }) {
   const { isMobile } = useMediaQuery();
-  const theme = createAccessFormTheme(brand?.accentColor);
+  const theme = createAccessFormTheme(null);
   const { t } = useTranslation("access-form");
   const [isResendLoading, setIsResendLoading] = useState(false);
   const [delaySeconds, setDelaySeconds] = useState(60);
@@ -93,7 +90,6 @@ export default function EmailVerificationMessage({
                 setCode(code || null);
               }}
               containerClassName="my-6"
-              accentColor={brand?.accentColor}
             >
               <InputOTPGroup>
                 {[0, 1, 2, 3, 4, 5].map((index) => (
@@ -104,7 +100,10 @@ export default function EmailVerificationMessage({
 
             {isInvalidCode && (
               <p className="mb-6 mt-2 text-sm text-red-500">
-                {t("verification.errorInvalid", "Invalid code. Please try again.")}
+                {t(
+                  "verification.errorInvalid",
+                  "Invalid code. Please try again.",
+                )}
               </p>
             )}
 
@@ -126,10 +125,7 @@ export default function EmailVerificationMessage({
 
           <div className="mt-10 space-y-4">
             <div className="flex items-center">
-              <p
-                className="text-xs"
-                style={{ color: theme.subtleTextColor }}
-              >
+              <p className="text-xs" style={{ color: theme.subtleTextColor }}>
                 {t("verification.noEmail", "Didn't receive the email?")}
               </p>{" "}
               <Button
@@ -152,7 +148,9 @@ export default function EmailVerificationMessage({
                 {isResendLoading && !isLoading
                   ? t("verification.resending", "Resending code...")
                   : delaySeconds > 0
-                    ? t("verification.resendIn", "Resend Code ({{seconds}}s)", { seconds: delaySeconds })
+                    ? t("verification.resendIn", "Resend Code ({{seconds}}s)", {
+                        seconds: delaySeconds,
+                      })
                     : t("verification.resend", "Resend Code")}
               </Button>
             </div>

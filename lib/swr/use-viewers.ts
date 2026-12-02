@@ -27,7 +27,6 @@ type ViewerWithStats = {
   downloads: number;
   lastViewed: Date | null;
   invitedAt: Date | null;
-  invitationStatus: string | null;
   accessSources: VisitorAccessSource[];
 };
 

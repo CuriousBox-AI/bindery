@@ -1,13 +1,56 @@
 import { useRouter } from "next/router";
 
+import { useState } from "react";
+
+import { useTeam } from "@/context/team-context";
 import { motion } from "motion/react";
+import { toast } from "sonner";
+import { mutate } from "swr";
 
 import { STAGGER_CHILD_VARIANTS } from "@/lib/constants";
 
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 
 export default function Dataroom() {
   const router = useRouter();
+  const teamId = useTeam()?.currentTeam?.id;
+  const [name, setName] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!teamId) return;
+    if (name.trim().length < 3) {
+      toast.error("Please provide a dataroom name with at least 3 characters.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/teams/${teamId}/datarooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      if (!response.ok) {
+        const { message } = await response.json();
+        toast.error(message || "Error creating dataroom. Please try again.");
+        return;
+      }
+      const { dataroom } = await response.json();
+      mutate(`/api/teams/${teamId}/datarooms`);
+      router.push({
+        pathname: "/welcome",
+        query: { type: "dataroom-upload", dataroomId: dataroom.id },
+      });
+    } catch (error) {
+      toast.error("Error creating dataroom. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <motion.div
       className="z-10 mx-5 flex flex-col items-center space-y-10 text-center sm:mx-auto"
@@ -31,57 +74,27 @@ export default function Dataroom() {
         className="flex flex-col items-center space-y-10 text-center"
       >
         <p className="text-2xl font-bold tracking-tighter text-foreground">
-          Papermark
+          Bindery
         </p>
         <h1 className="font-display max-w-xl text-3xl font-semibold transition-colors sm:text-4xl">
-          Get started with data rooms!
+          Name your data room
         </h1>
       </motion.div>
-      <motion.div
+      <motion.form
         variants={STAGGER_CHILD_VARIANTS}
-        className="mx-auto mt-24 w-full overflow-hidden rounded-md bg-white [&>video]:[mask-image:radial-gradient(white,black)]"
+        onSubmit={handleSubmit}
+        className="flex w-full max-w-sm flex-col gap-4"
       >
-        <video
-          width="100%"
-          id="video1"
-          className="block"
-          style={{ WebkitMaskImage: "radial-gradient(white, black)" }}
-          aria-hidden="true"
-          playsInline
-          autoPlay
-          muted
-          loop
-          controls
-        >
-          <source
-            src="https://img.papermarkassets.com/upload/file_EwRRKYFSgWcxPjGYF31QWe-Create-data-room-product-video-2.mp4"
-            type="video/mp4"
-          />
-        </video>
-      </motion.div>
-      <motion.div
-        variants={STAGGER_CHILD_VARIANTS}
-        className="mt-10 flex flex-col items-center space-y-4 text-center"
-      >
-        <Button
-          className="px-10 text-base font-medium"
-          onClick={() =>
-            router.push({
-              pathname: "/welcome",
-              query: {
-                type: "dataroom-trial",
-              },
-            })
-          }
-        >
-          Get a Data Rooms Plus trial
+        <Input
+          placeholder="ACME Acquisition"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+        <Button type="submit" className="w-full" loading={loading}>
+          Create data room
         </Button>
-        <span className="text-xs text-muted-foreground">
-          Data rooms are available on our Data Rooms Plus plan and higher.{" "}
-          <br />
-          You receive a 7-day trial.
-        </span>
-      </motion.div>
+      </motion.form>
     </motion.div>
   );
 }

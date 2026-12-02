@@ -4,6 +4,7 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser } from "@/lib/types";
 
 export default async function handle(
@@ -81,7 +82,7 @@ export default async function handle(
     });
 
     await fetch(
-      `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${documentId}`,
+      `${internalAppUrl()}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${documentId}`,
     );
 
     return res.status(200).json({

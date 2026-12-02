@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { useState } from "react";
 
+import { useTeam } from "@/context/team-context";
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
@@ -11,7 +12,6 @@ import {
   UploadCloudIcon,
 } from "lucide-react";
 
-import { useTeam } from "@/context/team-context";
 import { useDataroomVisitHistory } from "@/lib/swr/use-dataroom";
 import {
   DocumentViewStats,
@@ -42,7 +42,7 @@ export function DataroomViewStats({
   dataroomId: string;
   isExpanded: boolean;
 }) {
-  const { documentViews, uploadedDocumentViews } = useDataroomVisitHistory({
+  const { documentViews } = useDataroomVisitHistory({
     viewId,
     dataroomId,
   });
@@ -106,18 +106,10 @@ export function DataroomViewStats({
     : { individualViews: [], bulkDownloads: {} };
 
   const allEvents: Array<{
-    type: "upload" | "view" | "download" | "bulk-download";
+    type: "view" | "download" | "bulk-download";
     timestamp: Date;
     data: any;
   }> = [];
-
-  uploadedDocumentViews?.forEach((upload) => {
-    allEvents.push({
-      type: "upload",
-      timestamp: new Date(upload.uploadedAt),
-      data: upload,
-    });
-  });
 
   Object.entries(groupedViews.bulkDownloads).forEach(([_key, bulkGroup]) => {
     allEvents.push({
@@ -158,16 +150,6 @@ export function DataroomViewStats({
     <>
       {allEvents.length > 0 ? (
         allEvents.map((event, index) => {
-          if (event.type === "upload") {
-            return (
-              <UploadRow
-                key={`upload-${event.data.documentId}-${index}`}
-                upload={event.data}
-                timestamp={event.timestamp}
-              />
-            );
-          }
-
           if (event.type === "bulk-download") {
             return (
               <BulkDownloadRow
@@ -347,42 +329,6 @@ function DocumentViewRow({
         </TableRow>
       ) : null}
     </>
-  );
-}
-
-function UploadRow({ upload, timestamp }: { upload: any; timestamp: Date }) {
-  return (
-    <TableRow className="[&>td]:py-3">
-      <TableCell>
-        <div className="flex items-center gap-x-4 overflow-visible">
-          <UploadCloudIcon className="h-5 w-5 text-[#fb7a00]" />
-          <span className="truncate">Uploaded {upload.originalFilename}</span>
-          <Link
-            href={`/documents/${upload.documentId}`}
-            className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowUpRightIcon className="h-4 w-4" />
-          </Link>
-        </div>
-      </TableCell>
-      <TableCell />
-      <TableCell />
-      <TableCell>
-        <TimestampTooltip
-          timestamp={timestamp}
-          side="right"
-          rows={["local", "utc", "unix"]}
-        >
-          <time
-            className="select-none truncate text-sm text-muted-foreground"
-            dateTime={timestamp.toISOString()}
-          >
-            {timeAgo(timestamp)}
-          </time>
-        </TimestampTooltip>
-      </TableCell>
-      <TableCell />
-    </TableRow>
   );
 }
 

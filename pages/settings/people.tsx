@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import { useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
   CircleHelpIcon,
   MoreHorizontalIcon,
@@ -17,25 +16,17 @@ import { toast } from "sonner";
 import { mutate } from "swr";
 
 import { useAnalytics } from "@/lib/analytics";
-import { usePlan } from "@/lib/swr/use-billing";
 import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 import { useInvitations } from "@/lib/swr/use-invitations";
-import useLimits from "@/lib/swr/use-limits";
 import { useGetTeam } from "@/lib/swr/use-team";
 import { useTeams } from "@/lib/swr/use-teams";
 import { CustomUser, TeamRole } from "@/lib/types";
 import { cn, generateGravatarHash } from "@/lib/utils";
 
-import { AddSeatModal } from "@/components/billing/add-seat-modal";
-import { UnlimitedPlanModal } from "@/components/billing/unlimited-plan-modal";
 import AppLayout from "@/components/layouts/app";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { AddTeamMembers } from "@/components/teams/add-team-member-modal";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -63,7 +54,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BadgeTooltip } from "@/components/ui/tooltip";
-import { UpgradeButton } from "@/components/ui/upgrade-button";
 
 const ROLE_LABELS: Record<TeamRole, string> = {
   ADMIN: "Admin",
@@ -73,7 +63,7 @@ const ROLE_LABELS: Record<TeamRole, string> = {
 };
 
 const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
-  ADMIN: "Full access to the team, billing, and all settings.",
+  ADMIN: "Full access to the team and all settings.",
   MANAGER: "Manage content and members, except admin-only settings.",
   MEMBER: "Create and manage documents, links, and data rooms.",
   DATAROOM_MEMBER: "Access limited to the specific data rooms you assign.",
@@ -90,17 +80,14 @@ function formatRole(role: string): string {
   return ROLE_LABELS[role as TeamRole] ?? role;
 }
 
-export default function Billing() {
+export default function People() {
   const [isTeamMemberInviteModalOpen, setTeamMemberInviteModalOpen] =
     useState<boolean>(false);
-  const [isAddSeatModalOpen, setAddSeatModalOpen] = useState<boolean>(false);
   const [leavingUserId, setLeavingUserId] = useState<string>("");
 
   const { data: session } = useSession();
   const { team, loading } = useGetTeam()!;
   const teamInfo = useTeam();
-  const { isTrial, isDataroomsUnlimited } = usePlan();
-  const { canAddUsers, showUpgradePlanModal, limits } = useLimits();
   const { teams } = useTeams();
   const analytics = useAnalytics();
 
@@ -213,7 +200,6 @@ export default function Billing() {
     await mutate(`/api/teams/${teamInfo?.currentTeam?.id}`);
     await mutate("/api/teams");
     mutate(`/api/teams/${teamInfo?.currentTeam?.id}/invitations`);
-    mutate(`/api/teams/${teamInfo?.currentTeam?.id}/limits`);
 
     setLeavingUserId("");
     if (isCurrentUser(userId)) {
@@ -257,7 +243,6 @@ export default function Billing() {
       teamId: teamInfo?.currentTeam?.id,
     });
     mutate(`/api/teams/${teamInfo?.currentTeam?.id}/invitations`);
-    mutate(`/api/teams/${teamInfo?.currentTeam?.id}/limits`);
 
     toast.success("Invitation resent successfully!");
   };
@@ -289,11 +274,9 @@ export default function Billing() {
     });
 
     mutate(`/api/teams/${teamInfo?.currentTeam?.id}/invitations`);
-    mutate(`/api/teams/${teamInfo?.currentTeam?.id}/limits`);
 
     toast.success("Invitation revoked successfully!");
   };
-  const showInvite = canAddUsers;
 
   return (
     <AppLayout>
@@ -301,7 +284,7 @@ export default function Billing() {
         <SettingsHeader />
 
         <div className="rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-          <div className="flex flex-col items-start justify-between gap-3 border-b border-gray-200 p-5 sm:flex-row sm:items-center sm:p-6 dark:border-gray-800">
+          <div className="flex flex-col items-start justify-between gap-3 border-b border-gray-200 p-5 dark:border-gray-800 sm:flex-row sm:items-center sm:p-6">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
@@ -315,62 +298,17 @@ export default function Billing() {
                 </BadgeTooltip>
               </div>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                Manage your team members.{" "}
-                {isDataroomsUnlimited ? (
-                  <span className="font-medium text-gray-700 dark:text-gray-300">
-                    Your team has unlimited seats 💫
-                  </span>
-                ) : (
-                  <>
-                    {limits?.users && limits.users !== Infinity ? (
-                      <span>
-                        {limits.usage?.users ?? 0}/{limits.users} seats used.{" "}
-                      </span>
-                    ) : null}
-                    <UnlimitedPlanModal>
-                      <span className="cursor-pointer underline underline-offset-4 hover:text-foreground">
-                        Need unlimited seats?
-                      </span>
-                    </UnlimitedPlanModal>
-                  </>
-                )}
+                Manage your team members.
               </p>
             </div>
-            {showUpgradePlanModal ? (
-              <UpgradeButton
-                text="Invite Members"
-                clickedPlan={PlanEnum.Business}
-                trigger="invite_team_members"
-                highlightItem={["users"]}
-              />
-            ) : (
-              <div className="flex items-center gap-2">
-                {!isDataroomsUnlimited && (
-                  <AddSeatModal
-                    open={isAddSeatModalOpen}
-                    setOpen={setAddSeatModalOpen}
-                  >
-                    <Button variant="outline" className="whitespace-nowrap">
-                      Add Seat
-                    </Button>
-                  </AddSeatModal>
-                )}
-                {showInvite ? (
-                  <AddTeamMembers
-                    open={isTeamMemberInviteModalOpen}
-                    setOpen={setTeamMemberInviteModalOpen}
-                  >
-                    <Button className="bg-gray-900 text-gray-50 hover:bg-gray-900/90">
-                      Invite
-                    </Button>
-                  </AddTeamMembers>
-                ) : (
-                  <Button disabled title="Add a seat to invite more members">
-                    Invite
-                  </Button>
-                )}
-              </div>
-            )}
+            <AddTeamMembers
+              open={isTeamMemberInviteModalOpen}
+              setOpen={setTeamMemberInviteModalOpen}
+            >
+              <Button className="bg-gray-900 text-gray-50 hover:bg-gray-900/90">
+                Invite
+              </Button>
+            </AddTeamMembers>
           </div>
 
           {loading ? (
@@ -444,16 +382,10 @@ export default function Billing() {
                                 ))}
                               </div>
                             ) : null}
-                            {member.status === "BLOCKED_TRIAL_EXPIRED" ? (
-                              <span className="text-xs font-medium text-red-500">
-                                Blocked (Trial Expired)
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
-                                <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                                Active
-                              </span>
-                            )}
+                            <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
+                              <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                              Active
+                            </span>
                           </div>
                         </TableCell>
                         <TableCell className="text-right">

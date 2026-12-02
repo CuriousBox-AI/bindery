@@ -1,15 +1,14 @@
 import { NextRequest, userAgent } from "next/server";
 
-import { geolocation, ipAddress } from "@vercel/functions";
-
-import { recordLinkViewTB } from "@/lib/tinybird";
+import { recordLinkView as storeLinkView } from "@/lib/analytics-store";
+import { sendViewNotification } from "@/lib/notifications/send-view-notification";
 import { isBot } from "@/lib/utils/user-agent";
 
-import sendNotification from "../api/notification-helper";
 import { sendLinkViewWebhook } from "../api/views/send-webhook-event";
 import { EU_COUNTRY_CODES } from "../constants";
 import { capitalize, getDomainWithoutWWW } from "../utils";
-import { LOCALHOST_GEO_DATA, LOCALHOST_IP } from "../utils/geo";
+import { getRequestGeo } from "../utils/geo";
+import { getRequestIp } from "../utils/ip";
 
 export async function recordLinkView({
   req,
@@ -20,7 +19,6 @@ export async function recordLinkView({
   documentId,
   dataroomId,
   enableNotification,
-  isPaused,
 }: {
   req: NextRequest;
   clickId: string;
@@ -30,7 +28,6 @@ export async function recordLinkView({
   documentId?: string;
   dataroomId?: string;
   enableNotification: boolean | null;
-  isPaused: boolean;
 }) {
   const ua = userAgent(req);
   const bot = isBot(ua.ua);
@@ -40,21 +37,9 @@ export async function recordLinkView({
     return null;
   }
 
-  const ip = process.env.VERCEL === "1" ? ipAddress(req) : LOCALHOST_IP;
-
-  // get continent, region & geolocation data
-  // interesting, geolocation().region is Vercel's edge region – NOT the actual region
-  // so we use the x-vercel-ip-country-region or geolocation().countryRegion to get the actual region
-  const { continent, region } =
-    process.env.VERCEL === "1"
-      ? {
-          continent: req.headers.get("x-vercel-ip-continent"),
-          region: geolocation(req).countryRegion,
-        }
-      : LOCALHOST_GEO_DATA;
-
-  const geo =
-    process.env.VERCEL === "1" ? geolocation(req) : LOCALHOST_GEO_DATA;
+  const ip = getRequestIp(req);
+  const geo = getRequestGeo(req);
+  const { continent, region } = geo;
 
   const isEuCountry = geo.country && EU_COUNTRY_CODES.includes(geo.country);
 
@@ -96,26 +81,24 @@ export async function recordLinkView({
   };
 
   const locationData = {
-    continent,
+    continent: continent ?? null,
     country: geo.country || "Unknown",
     region: region || "Unknown",
     city: geo.city || "Unknown",
   };
 
   const [, ,] = await Promise.all([
-    // record link view in Tinybird
-    recordLinkViewTB(clickData),
+    // record link view in the analytics store
+    storeLinkView(clickData),
 
     // send email notification
-    enableNotification ? sendNotification({ viewId, locationData }) : null,
+    enableNotification ? sendViewNotification({ viewId, locationData }) : null,
 
     // send webhook event
-    !isPaused
-      ? sendLinkViewWebhook({
-          teamId,
-          clickData,
-        })
-      : null,
+    sendLinkViewWebhook({
+      teamId,
+      clickData,
+    }),
   ]);
 
   return clickData;

@@ -15,7 +15,6 @@ import ExpirationSection from "@/components/links/link-sheet/expiration-section"
 import FeedbackSection from "@/components/links/link-sheet/feedback-section";
 import OGSection from "@/components/links/link-sheet/og-section";
 import PasswordSection from "@/components/links/link-sheet/password-section";
-import { ProBannerSection } from "@/components/links/link-sheet/pro-banner-section";
 import QuestionSection from "@/components/links/link-sheet/question-section";
 import ScreenshotProtectionSection from "@/components/links/link-sheet/screenshot-protection-section";
 import WatermarkSection from "@/components/links/link-sheet/watermark-section";
@@ -38,52 +37,18 @@ export const OnboardingDataroomLinkOptions = ({
   const alwaysShown = (
     <>
       <EmailProtectionSection {...{ data, setData }} />
-      <EmailAuthenticationSection
-        {...{ data, setData }}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-      />
+      <EmailAuthenticationSection {...{ data, setData }} />
       <AllowNotificationSection {...{ data, setData }} />
       <AllowDownloadSection {...{ data, setData }} />
       <PasswordSection {...{ data, setData }} />
-      <AllowListSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-        presets={currentPreset}
-      />
-      <DenyListSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-        presets={currentPreset}
-      />
-      <ScreenshotProtectionSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-      />
-      <WatermarkSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-        presets={currentPreset}
-      />
-      <AgreementSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-      />
+      <AllowListSection data={data} setData={setData} presets={currentPreset} />
+      <DenyListSection data={data} setData={setData} presets={currentPreset} />
+      <ScreenshotProtectionSection data={data} setData={setData} />
+      <WatermarkSection data={data} setData={setData} presets={currentPreset} />
+      <AgreementSection data={data} setData={setData} />
       <CustomFieldsSection
         data={data}
         setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
         presets={currentPreset}
       />
       <div className="mb-4 mt-2">
@@ -113,26 +78,12 @@ export const OnboardingDataroomLinkOptions = ({
       <OGSection
         data={data}
         setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
         editLink={false}
         presets={currentPreset}
       />
 
       <FeedbackSection data={data} setData={setData} />
-      <QuestionSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-      />
-
-      <ProBannerSection
-        data={data}
-        setData={setData}
-        isAllowed={true}
-        handleUpgradeStateChange={() => {}}
-      />
+      <QuestionSection data={data} setData={setData} />
     </>
   );
 

@@ -66,9 +66,7 @@ export interface LinkWithViews extends Link {
   feedback: { id: true; data: { question: string; type: string } } | null;
   customFields: CustomField[];
   tags: TagProps[];
-  uploadFolders?: { id: string; name: string; path: string | null }[];
   visitorGroups?: { visitorGroupId: string }[];
-  dataroom?: { brandId: string | null } | null;
 }
 
 export interface LinkWithDocument extends Link {
@@ -81,9 +79,6 @@ export interface LinkWithDocument extends Link {
       file: string;
       isVertical: boolean;
     }[];
-    team: {
-      plan: string;
-    } | null;
   };
   feedback: {
     id: string;
@@ -119,9 +114,6 @@ export interface LinkWithDataroomDocument extends Link {
   agreement: Agreement | null;
   customFields: CustomField[];
   teamId: string;
-  team: {
-    plan: string;
-  };
 }
 
 export interface LinkWithDataroom extends Link {
@@ -307,9 +299,7 @@ export interface Team {
   id: string;
   name?: string;
   logo?: React.ElementType;
-  plan?: string;
   createdAt?: Date;
-  enableExcelAdvancedMode?: boolean;
   replicateDataroomFolders?: boolean;
 }
 
@@ -372,16 +362,6 @@ export const WatermarkConfigSchema = z.object({
 export type WatermarkConfig = z.infer<typeof WatermarkConfigSchema>;
 
 export type NotionTheme = "light" | "dark";
-
-export type BasePlan =
-  | "free"
-  | "pro"
-  | "business"
-  | "datarooms"
-  | "datarooms-plus"
-  | "datarooms-premium"
-  | "datarooms-unlimited"
-  | "enterprise";
 
 export const tagColors = [
   "red",

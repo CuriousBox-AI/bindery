@@ -12,12 +12,12 @@ export type DownloadJobStatus =
  * Sub-phase within a job's lifecycle. Lets the UI show meaningful copy
  * during the "PENDING" stretch, which can be many seconds for big
  * datarooms while we re-validate the link, load folders/documents, and
- * persist analytics rows before the first Lambda call.
+ * persist analytics rows before zipping starts.
  *
  * - VALIDATING: re-checking link/dataroom is still permitted to download
  * - BUILDING:   loading folders/documents/permissions and building the
  *               folder tree + writing analytics rows
- * - ZIPPING:    Lambda invocations to actually produce ZIP parts
+ * - ZIPPING:    building the ZIP parts in the background worker
  */
 export type DownloadJobPhase = "VALIDATING" | "BUILDING" | "ZIPPING";
 
@@ -26,7 +26,7 @@ export interface DownloadJob {
   type: "bulk" | "folder";
   status: DownloadJobStatus;
   /**
-   * Optional finer-grained phase for the UI. Only set by the trigger
+   * Optional finer-grained phase for the UI. Only set by the background
    * task; older jobs and the legacy admin path may not have it.
    */
   phase?: DownloadJobPhase;
@@ -46,7 +46,7 @@ export interface DownloadJob {
   viewerId?: string;
   /** Viewer download: email used for job list and email notification */
   viewerEmail?: string;
-  triggerRunId?: string; // Trigger.dev run ID for cancellation
+  queueJobRef?: string; // background job reference, for cancellation
   createdAt: string;
   updatedAt: string;
   completedAt?: string;

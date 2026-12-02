@@ -9,8 +9,6 @@ import { DEFAULT_LINK_TYPE } from "@/components/links/link-sheet";
 export const buildLinkFormData = (link: LinkWithViews): DEFAULT_LINK_TYPE => ({
   id: link.id,
   name: link.name || `Link #${link.id.slice(-5)}`,
-  domain: link.domainSlug,
-  slug: link.slug,
   expiresAt: link.expiresAt,
   password: link.password,
   emailProtected: link.emailProtected,
@@ -26,9 +24,6 @@ export const buildLinkFormData = (link: LinkWithViews): DEFAULT_LINK_TYPE => ({
   enableFeedback: link.enableFeedback ? link.enableFeedback : false,
   enableScreenshotProtection: link.enableScreenshotProtection
     ? link.enableScreenshotProtection
-    : false,
-  enableConfidentialView: link.enableConfidentialView
-    ? link.enableConfidentialView
     : false,
   enableCustomMetatag: link.enableCustomMetatag
     ? link.enableCustomMetatag
@@ -49,17 +44,7 @@ export const buildLinkFormData = (link: LinkWithViews): DEFAULT_LINK_TYPE => ({
   groupId: link.groupId,
   customFields: link.customFields || [],
   tags: link.tags.map((tag) => tag.id) || [],
-  enableConversation: link.enableConversation ?? false,
-  enableUpload: link.enableUpload ?? false,
-  isFileRequestOnly: link.isFileRequestOnly ?? false,
-  uploadFolderIds: Array.isArray(link.uploadFolderIds)
-    ? link.uploadFolderIds
-    : [],
-  uploadFolders: Array.isArray(link.uploadFolders) ? link.uploadFolders : [],
   enableIndexFile: link.enableIndexFile ?? false,
   permissionGroupId: link.permissionGroupId ?? null,
   welcomeMessage: link.welcomeMessage ?? null,
-  brandId: link.brandId ?? null,
-  dataroomBrandId: link.dataroom?.brandId ?? null,
-  enableAIAgents: link.enableAIAgents ?? false,
 });

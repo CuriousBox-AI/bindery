@@ -21,11 +21,6 @@ const LINK_SETTINGS: LinkSetting[] = [
     isActive: (link) => !!link.enableNotification,
   },
   {
-    key: "enableConversation",
-    label: "Show visitor statistics",
-    isActive: (link) => !!link.enableConversation,
-  },
-  {
     key: "password",
     label: "Password protection",
     isActive: (link) => !!link.password,
@@ -34,11 +29,6 @@ const LINK_SETTINGS: LinkSetting[] = [
     key: "enableScreenshotProtection",
     label: "Screenshot protection",
     isActive: (link) => !!link.enableScreenshotProtection,
-  },
-  {
-    key: "enableConfidentialView",
-    label: "Confidential view",
-    isActive: (link) => !!link.enableConfidentialView,
   },
   {
     key: "enableWatermark",
@@ -64,11 +54,6 @@ const LINK_SETTINGS: LinkSetting[] = [
     key: "enableAgreement",
     label: "Requires agreement",
     isActive: (link) => !!link.enableAgreement,
-  },
-  {
-    key: "enableUpload",
-    label: "Allow uploads",
-    isActive: (link) => !!link.enableUpload,
   },
 ];
 

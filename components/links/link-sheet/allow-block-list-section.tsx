@@ -19,7 +19,6 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { DEFAULT_LINK_TYPE } from ".";
 import LinkItem from "./link-item";
-import { LinkUpgradeOptions } from "./link-options";
 
 /**
  * Combines the "Allow specified viewers" and "Block specified viewers" controls
@@ -30,20 +29,11 @@ import { LinkUpgradeOptions } from "./link-options";
 export default function AllowBlockListSection({
   data,
   setData,
-  isAllowed,
-  handleUpgradeStateChange,
   presets,
   setValidationError,
 }: {
   data: DEFAULT_LINK_TYPE;
   setData: React.Dispatch<React.SetStateAction<DEFAULT_LINK_TYPE>>;
-  isAllowed: boolean;
-  handleUpgradeStateChange: ({
-    state,
-    trigger,
-    plan,
-    highlightItem,
-  }: LinkUpgradeOptions) => void;
   presets: LinkPreset | null;
   setValidationError?: (key: string, errors: string[]) => void;
 }) {
@@ -108,7 +98,6 @@ export default function AllowBlockListSection({
   }, [emailProtected, enabled, setData]);
 
   useEffect(() => {
-    if (!isAllowed) return;
     const hasAllowPreset = !!presets?.allowList && presets.allowList.length > 0;
     const hasDenyPreset = !!presets?.denyList && presets.denyList.length > 0;
     if (hasAllowPreset || hasDenyPreset) {
@@ -116,7 +105,7 @@ export default function AllowBlockListSection({
       if (hasAllowPreset) setAllowListInput(presets!.allowList!.join("\n"));
       if (hasDenyPreset) setDenyListInput(presets!.denyList!.join("\n"));
     }
-  }, [presets, isAllowed]);
+  }, [presets]);
 
   const handleEnable = () => {
     const updatedEnabled = !enabled;
@@ -193,20 +182,9 @@ export default function AllowBlockListSection({
       <div className="flex flex-col space-y-4">
         <LinkItem
           title="Allow & block list"
-          link="https://www.papermark.com/help/article/allow-list"
           tooltipContent={`Restrict access by allowing or blocking specific viewers. Enter emails or domains${visitorGroups && visitorGroups.length > 0 ? ", or select visitor groups" : ""}.`}
           enabled={enabled}
-          isAllowed={isAllowed}
           action={handleEnable}
-          requiredPlan="business"
-          upgradeAction={() =>
-            handleUpgradeStateChange({
-              state: true,
-              trigger: "link_sheet_allow_block_section",
-              plan: "Business",
-              highlightItem: ["allow-block"],
-            })
-          }
         />
 
         {enabled && (
@@ -324,7 +302,7 @@ export default function AllowBlockListSection({
                 className="focus:ring-inset"
                 rows={5}
                 placeholder={`Enter allowed emails/domains separated by comma, semicolon, or new line, e.g.
-marc@papermark.com
+jane@example.com
 @example.org`}
                 value={allowListInput}
                 onChange={handleAllowListChange}
@@ -353,7 +331,7 @@ marc@papermark.com
                 className="focus:ring-inset"
                 rows={5}
                 placeholder={`Enter blocked emails/domains separated by comma, semicolon, or new line, e.g.
-marc@papermark.com
+jane@example.com
 @example.org`}
                 value={denyListInput}
                 onChange={handleDenyListChange}

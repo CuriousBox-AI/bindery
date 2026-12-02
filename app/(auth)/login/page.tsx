@@ -1,48 +1,22 @@
 import { Metadata } from "next";
 
-import { GTMComponent } from "@/components/gtm-component";
-
 import LoginClient from "./page-client";
 
-const data = {
-  description: "Login to Papermark",
-  title: "Login | Papermark",
-  url: "/login",
-};
+// Read auth provider configuration at request time, not build time.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
-  title: data.title,
-  description: data.description,
-  openGraph: {
-    title: data.title,
-    description: data.description,
-    url: data.url,
-    siteName: "Papermark",
-    images: [
-      {
-        url: "/_static/meta-image.png",
-        width: 800,
-        height: 600,
-      },
-    ],
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: data.title,
-    description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
-  },
+  title: "Login | Bindery",
+  description: "Sign in to Bindery",
+  robots: { index: false, follow: false },
 };
 
 export default function LoginPage() {
   return (
-    <>
-      <GTMComponent />
-      <LoginClient />
-    </>
+    <LoginClient
+      googleEnabled={
+        !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET
+      }
+    />
   );
 }

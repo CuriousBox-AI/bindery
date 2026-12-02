@@ -4,8 +4,6 @@ import { CustomField, CustomFieldType } from "@prisma/client";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import useLimits from "@/lib/swr/use-limits";
-
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -46,14 +44,13 @@ export default function CustomFieldsPanel({
   requireAgreement?: boolean;
   welcomeMessage?: string | null;
 }) {
-  const { limits } = useLimits();
-
-  const fieldLimit = limits?.linkCustomFields ?? 0;
+  // Keep the access form usable: cap the number of custom fields per link.
+  const fieldLimit: number = 10;
 
   const addField = useCallback(() => {
     if (fields.length >= fieldLimit) {
       toast.error(
-        `You can only add up to ${fieldLimit} custom field${fieldLimit === 1 ? "" : "s"} on your current plan`,
+        `You can only add up to ${fieldLimit} custom field${fieldLimit === 1 ? "" : "s"} per link`,
       );
       return;
     }
@@ -126,7 +123,7 @@ export default function CustomFieldsPanel({
             {fieldLimit > 0 && (
               <span className="mt-1 block text-sm text-muted-foreground">
                 You can add up to {fieldLimit} custom field
-                {fieldLimit === 1 ? "" : "s"} on your current plan.
+                {fieldLimit === 1 ? "" : "s"} per link.
               </span>
             )}
           </SheetDescription>

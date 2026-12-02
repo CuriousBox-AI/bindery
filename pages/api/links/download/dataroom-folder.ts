@@ -5,13 +5,13 @@ import { ViewType } from "@prisma/client";
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import prisma from "@/lib/prisma";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
-import { bulkDownloadTask } from "@/lib/trigger/bulk-download";
+import { enqueue } from "@/lib/jobs";
 import { getIpAddress } from "@/lib/utils/ip";
 
 export const config = {
-  // Lightweight handler: validate access + create job + trigger task. The
-  // heavy folder/document/permission queries and view inserts run inside the
-  // trigger task so the viewer never sees a request timeout.
+  // Lightweight handler: validate access + create job + queue it. The
+  // heavy folder/document/permission queries and view inserts run in the
+  // background worker so the viewer never sees a request timeout.
   maxDuration: 60,
 };
 
@@ -161,7 +161,8 @@ export default async function handler(
       emailAddress: sendEmail ? (view.viewerEmail ?? undefined) : undefined,
     });
 
-    const handle = await bulkDownloadTask.trigger(
+    const queued = await enqueue(
+      "bulk-download",
       {
         jobId: job.id,
         dataroomId,
@@ -202,21 +203,12 @@ export default async function handler(
           permissionGroupId: view.link.permissionGroupId ?? undefined,
           verified: view.verified ?? false,
           enableWatermark: !!view.link.enableWatermark,
-          notifySlack: true,
         },
       },
-      {
-        idempotencyKey: job.id,
-        tags: [
-          `team_${teamId}`,
-          `dataroom_${dataroomId}`,
-          `job_${job.id}`,
-          `link_${linkId}`,
-        ],
-      },
+      { jobId: `download-${job.id}`, attempts: 2 },
     );
 
-    await downloadJobStore.updateJob(job.id, { triggerRunId: handle.id });
+    await downloadJobStore.updateJob(job.id, { queueJobRef: queued.ref });
 
     return res.status(202).json({
       jobId: job.id,

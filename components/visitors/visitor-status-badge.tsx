@@ -1,6 +1,6 @@
 import { UsersIcon } from "lucide-react";
 
-import { cn, timeAgo } from "@/lib/utils";
+import { timeAgo } from "@/lib/utils";
 
 import { BadgeTooltip } from "@/components/ui/tooltip";
 
@@ -9,18 +9,10 @@ export type VisitorStatus =
   | "VISITED"
   | "INVITED"
   | "ALLOWED"
-  | "ASSIGNED"
   | "NONE";
 
 export type VisitorAccessSource = {
-  type:
-    | "ALLOW_LIST"
-    | "VISITOR_GROUP"
-    | "GROUP"
-    | "DENY_LIST"
-    | "ASSIGNMENT"
-    | "BLOCK_LIST"
-    | "INVITATION";
+  type: "ALLOW_LIST" | "VISITOR_GROUP" | "GROUP" | "DENY_LIST" | "BLOCK_LIST";
   name: string;
   id?: string | null;
   dataroomId?: string | null;
@@ -31,9 +23,7 @@ const SOURCE_LABEL: Record<VisitorAccessSource["type"], string> = {
   VISITOR_GROUP: "Visitor group",
   GROUP: "Group",
   DENY_LIST: "Deny list of",
-  ASSIGNMENT: "Assigned in",
   BLOCK_LIST: "On",
-  INVITATION: "Invited on",
 };
 
 const describeSources = (sources: VisitorAccessSource[]) =>
@@ -42,13 +32,11 @@ const describeSources = (sources: VisitorAccessSource[]) =>
 export function VisitorStatusBadge({
   status,
   invitedAt,
-  invitationStatus,
   accessSources,
   visitedLinks,
 }: {
   status: VisitorStatus;
   invitedAt?: Date | string | null;
-  invitationStatus?: string | null;
   accessSources?: VisitorAccessSource[];
   /** Links this person actually came through, named on the tooltip. */
   visitedLinks?: string[];
@@ -89,60 +77,25 @@ export function VisitorStatusBadge({
     }
 
     return (
-      <BadgeTooltip content={`Visited via ${visitedLinks.join(", ")}`} key="visited">
+      <BadgeTooltip
+        content={`Visited via ${visitedLinks.join(", ")}`}
+        key="visited"
+      >
         {badge}
       </BadgeTooltip>
     );
   }
 
   if (status === "INVITED") {
-    const failed =
-      invitationStatus === "BOUNCED" || invitationStatus === "FAILED";
-    const label = failed
-      ? invitationStatus === "BOUNCED"
-        ? "Invite bounced"
-        : "Invite failed"
-      : "Invited";
-    const inviteLinks = describeSources(
-      sources.filter((source) => source.type === "INVITATION"),
-    );
     const tooltip = [
       invitedAt ? `Invited ${timeAgo(invitedAt)}` : "Invited",
-      ...inviteLinks,
       "Has not accessed yet",
     ].join(" · ");
 
     return (
-      <BadgeTooltip content={tooltip} key={`invited-${label}`}>
-        <span
-          className={cn(
-            "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
-            failed
-              ? "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
-              : "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
-          )}
-        >
-          {label}
-        </span>
-      </BadgeTooltip>
-    );
-  }
-
-  if (status === "ASSIGNED") {
-    const assignmentSources = describeSources(
-      sources.filter((source) => source.type === "ASSIGNMENT"),
-    );
-    return (
-      <BadgeTooltip
-        content={
-          assignmentSources.length
-            ? `${assignmentSources.join(" · ")} · Has not accessed yet`
-            : "Assigned work · Has not accessed yet"
-        }
-        key="assigned"
-      >
-        <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
-          Assigned
+      <BadgeTooltip content={tooltip} key="invited">
+        <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+          Invited
         </span>
       </BadgeTooltip>
     );

@@ -15,7 +15,6 @@ import { useDocumentLinks } from "@/lib/swr/use-document";
 import DocumentHeader from "@/components/documents/document-header";
 import { DocumentPreviewButton } from "@/components/documents/document-preview-button";
 import LinkDocumentIndicator from "@/components/documents/link-document-indicator";
-import NotionAccessibilityIndicator from "@/components/documents/notion-accessibility-indicator";
 import AppLayout from "@/components/layouts/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -139,12 +138,6 @@ export default function DataroomDocumentPage() {
                   </Button>,
                 ]
               : []),
-            <NotionAccessibilityIndicator
-              key={"notion-status"}
-              documentId={prismaDocument.id}
-              primaryVersion={primaryVersion}
-              onUrlUpdate={mutateDocument}
-            />,
             <LinkDocumentIndicator
               key={"link-status"}
               documentId={prismaDocument.id}
@@ -155,7 +148,6 @@ export default function DataroomDocumentPage() {
               key={"preview"}
               documentId={prismaDocument.id}
               primaryVersion={primaryVersion}
-              advancedExcelEnabled={prismaDocument.advancedExcelEnabled}
               variant="outline"
               size="default"
               showTooltip

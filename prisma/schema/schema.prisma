@@ -38,60 +38,28 @@ model Session {
 }
 
 model User {
-  id             String     @id @default(cuid())
-  name           String?
-  email          String?    @unique
-  emailVerified  DateTime?
-  image          String?
-  createdAt      DateTime   @default(now())
-  accounts       Account[]
-  sessions       Session[]
-  documents      Document[]
-  teams          UserTeam[]
-  userDatarooms  UserDataroom[]
-  domains        Domain[]
-  chats          Chat[]
-  contactId      String?
-  plan           String     @default("free")
-  stripeId       String?    @unique // Stripe subscription / customer ID
-  subscriptionId String?    @unique // Stripe subscription ID
-  startsAt       DateTime? // Stripe subscription start date
-  endsAt         DateTime? // Stripe subscription end date
+  id            String         @id @default(cuid())
+  name          String?
+  email         String?        @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime       @default(now())
+  accounts      Account[]
+  sessions      Session[]
+  documents     Document[]
+  teams         UserTeam[]
+  userDatarooms UserDataroom[]
 
-  restrictedTokens RestrictedToken[]
-
-  // conversation
-  participatedConversations ConversationParticipant[]
-  messages                  Message[]
-
-  // Buy-side Q&A: questions authored by this user
-  createdDataroomQuestions DataroomQuestion[]
-
-  // FAQ system
-  publishedFaqItems  DataroomFaqItem[]
   createdAnnotations DocumentAnnotation[] // Annotations created by this user
-  createdRedactionJobs DocumentRedactionJob[] // Redaction jobs created by this user
-
-  installedIntegrations InstalledIntegration[]
 
   links Link[] @relation("LinkOwner")
-
-  frozenDatarooms Dataroom[] @relation("frozenDatarooms")
-
-  // request list (task system)
-  createdTasks   Task[]         @relation("createdTasks")
-  taskActivities TaskActivity[] @relation("taskActivities")
 
   notificationPreferences NotificationPreference[]
 
   // Dub referral program
-  referralTrack           ReferralTrack?
-  referralTrackSelectedAt DateTime?
   // Self-declared answers from the partner form, following the same shape-in-a-column
   // convention as Team.surveyData:
   // { useCase?: string, useCaseOther?: string, role?: string, roleOther?: string }
-  referralProfile         Json?
-  referralInvites         ReferralInvite[]
 }
 
 model VerificationToken {
@@ -100,25 +68,6 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
-}
-
-model Domain {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  userId      String?
-  teamId      String
-  Team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  verified    Boolean  @default(false) // Whether the domain has been verified
-  isDefault   Boolean  @default(false) // Whether the domain is the primary domain
-  redirectUrl String? // URL to redirect to when visiting the root of this domain
-  lastChecked DateTime @default(now())
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  links       Link[] // links associated with this domain
-
-  @@index([userId])
-  @@index([teamId])
 }
 
 model View {
@@ -148,19 +97,6 @@ model View {
   customFieldResponse CustomFieldResponse?
 
   isArchived Boolean @default(false) // Indicates if the view is archived and not counted in the analytics
-
-  // conversation
-  conversationViews    ConversationView[]
-  messages             Message[]
-  initialConversations Conversation[]     @relation("initialView")
-
-  uploadedDocuments DocumentUpload[] // uploaded documents by this view
-
-  // request list (task system) — activity authored during this view
-  taskActivities TaskActivity[]
-
-  // AI chats
-  chats Chat[]
 
   teamId String?
   team   Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -202,26 +138,8 @@ model Viewer {
   teamId     String
   team       Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
-  views                     View[]
-  groups                    ViewerGroupMembership[]
-  invitations               ViewerInvitation[]
-  participatedConversations ConversationParticipant[]
-  messages                  Message[]
-
-  // Buy-side Q&A: admin-origin threads where this viewer is the recipient/seller
-  recipientConversations Conversation[] @relation("ConversationRecipient")
-
-  // Buy-side Q&A: question assignments targeting this viewer directly
-  questionAssignments DataroomQuestionAssignment[]
-
-  uploadedDocuments DocumentUpload[] // uploaded documents by this viewer
-
-  // request list (task system)
-  taskAssignments TaskAssignment[]
-  taskActivities  TaskActivity[]
-
-  // AI chats
-  chats Chat[]
+  views  View[]
+  groups ViewerGroupMembership[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -259,90 +177,6 @@ model Invitation {
   dataroomIds String[] @default([])
 
   @@unique([email, teamId])
-}
-
-enum EmailType {
-  FIRST_DAY_DOMAIN_REMINDER_EMAIL
-  FIRST_DOMAIN_INVALID_EMAIL
-  SECOND_DOMAIN_INVALID_EMAIL
-  FIRST_TRIAL_END_REMINDER_EMAIL
-  FINAL_TRIAL_END_REMINDER_EMAIL
-}
-
-model SentEmail {
-  id         String    @id @default(cuid())
-  type       EmailType
-  recipient  String // Email address of the recipient
-  marketing  Boolean   @default(false)
-  createdAt  DateTime  @default(now())
-  team       Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  teamId     String
-  domainSlug String? // Domain that triggered the email. This can be nullable, representing emails not triggered by domains
-
-  @@index([teamId])
-}
-
-model Chat {
-  id    String  @id @default(cuid())
-  title String? // Generated title from first message
-
-  // Context associations
-  teamId String
-  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  documentId String?
-  document   Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)
-
-  dataroomId String?
-  dataroom   Dataroom? @relation(fields: [dataroomId], references: [id], onDelete: Cascade)
-
-  linkId String?
-  link   Link?   @relation(fields: [linkId], references: [id], onDelete: Cascade)
-
-  viewId String?
-  view   View?   @relation(fields: [viewId], references: [id], onDelete: Cascade)
-
-  // User associations (internal or external)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  viewerId String?
-  viewer   Viewer? @relation(fields: [viewerId], references: [id], onDelete: Cascade)
-
-  // OpenAI references
-  vectorStoreId String? // The vector store used for this chat
-
-  messages ChatMessage[]
-
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  lastMessageAt DateTime? // Track latest activity
-
-  @@index([teamId])
-  @@index([documentId])
-  @@index([dataroomId])
-  @@index([linkId])
-  @@index([userId])
-  @@index([viewerId])
-  @@index([viewId])
-  @@index([createdAt(sort: Desc)])
-}
-
-model ChatMessage {
-  id     String @id @default(cuid())
-  chatId String
-  chat   Chat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
-
-  role    String // "user" | "assistant" | "system"
-  content String @db.Text
-
-  // Optional structured data
-  metadata Json? // Store sources, page numbers, confidence scores, etc.
-
-  createdAt DateTime @default(now())
-
-  @@index([chatId])
-  @@index([chatId, createdAt])
 }
 
 model Feedback {
@@ -383,7 +217,6 @@ model Agreement {
 
   signingExternalId String? @unique
   signingEnvelopeId String?
-  signingTemplateId String?
 
   links     Link[]
   responses AgreementResponse[]
@@ -417,16 +250,9 @@ model AgreementResponse {
   signingStatus     String    @default("PENDING")
   signingExternalId String?   @unique
   signingEnvelopeId String?
-  signingDocumentId Int?
   signedAt          DateTime?
   completedAt       DateTime?
 
-  // Papermark-side mirror of the signed PDF. Populated by the signing webhook
-  // once the document is final so downloads can be served from our own storage
-  // without depending on Documenso's uptime.
-  signedFileKey         String?
-  signedFileName        String?
-  signedFileStorageType DocumentStorageType?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -435,55 +261,6 @@ model AgreementResponse {
   @@index([viewId])
   @@index([linkId])
   @@index([signerEmail])
-}
-
-model IncomingWebhook {
-  id                  String    @id @default(cuid())
-  externalId          String    @unique
-  name                String
-  secret              String? // Webhook signing secret for verification
-  source              String? // Allowed source URL/domain
-  actions             String? // comma separated (Eg: "documents:write,documentVersions:write")
-  consecutiveFailures Int       @default(0)
-  lastFailedAt        DateTime?
-  disabledAt          DateTime?
-
-  teamId String
-  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([teamId])
-}
-
-model RestrictedToken {
-  id          String    @id @default(cuid())
-  name        String
-  hashedKey   String    @unique
-  partialKey  String
-  scopes      String? // space separated. Either a single preset ("apis.all" or "apis.read") or a granular list (e.g. "documents.write links.write"). Null is legacy and migrated to "apis.all" by 20260425000000_normalize_token_scopes.
-  mode        String    @default("live") // "live" | "test"
-  source      String    @default("dashboard") // "dashboard" | "oauth"
-  subjectType String    @default("user") // validated in app code via Zod; "user" keys are revoked when the owner loses team access, "machine" keys stay team-scoped
-  clientId    String? // references OAuthClient.id for tokens issued via OAuth
-  expires     DateTime?
-  lastUsed    DateTime?
-  rateLimit   Int       @default(60) // rate limit per minute
-
-  userId      String
-  teamId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  oauthClient OAuthClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId])
-  @@index([teamId])
-  @@index([hashedKey])
-  @@index([clientId])
 }
 
 model Webhook {
@@ -500,23 +277,6 @@ model Webhook {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([teamId])
-}
-
-model YearInReview {
-  id            String    @id @default(cuid())
-  teamId        String
-  status        String    @default("pending") // pending, processing, completed, failed
-  attempts      Int       @default(0)
-  lastAttempted DateTime?
-  error         String?
-
-  stats Json
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, attempts])
   @@index([teamId])
 }
 
@@ -568,30 +328,4 @@ model TagItem {
   @@index([tagId, linkId])
   @@index([tagId, documentId])
   @@index([tagId, dataroomId])
-}
-
-model ViewerInvitation {
-  id            String           @id @default(cuid())
-  viewerId      String
-  viewer        Viewer           @relation(fields: [viewerId], references: [id], onDelete: Cascade)
-  linkId        String
-  link          Link             @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  groupId       String?
-  group         ViewerGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  invitedBy     String
-  customMessage String?
-  sentAt        DateTime         @default(now())
-  status        InvitationStatus @default(SENT)
-
-  createdAt DateTime @default(now())
-
-  @@index([viewerId])
-  @@index([linkId])
-  @@index([groupId])
-}
-
-enum InvitationStatus {
-  SENT
-  FAILED
-  BOUNCED
 }

@@ -121,7 +121,6 @@ export default async function handle(
         },
         select: {
           id: true,
-          plan: true,
         },
       });
 
@@ -129,20 +128,13 @@ export default async function handle(
         return res.status(401).end("Unauthorized");
       }
 
-      if (team.plan === "free" || team.plan === "pro") {
-        return res.status(403).json({
-          message: "Upgrade your plan to use datarooms.",
-        });
-      }
-
       const dataroom = await prisma.dataroom.findUnique({
         where: { id: dataroomId, teamId },
-        select: { isFrozen: true },
+        select: { id: true },
       });
-      if (dataroom?.isFrozen) {
-        return res.status(403).json({
-          message:
-            "This data room is frozen. You cannot add folders to a frozen data room.",
+      if (!dataroom) {
+        return res.status(404).json({
+          message: "Dataroom not found.",
         });
       }
 

@@ -66,8 +66,6 @@ export default async function handler(
           link: {
             select: {
               teamId: true,
-              brandId: true,
-              dataroom: { select: { brandId: true } },
             },
           },
         },
@@ -86,8 +84,6 @@ export default async function handler(
           link: {
             select: {
               teamId: true,
-              brandId: true,
-              dataroom: { select: { brandId: true } },
             },
           },
         },
@@ -145,10 +141,7 @@ export default async function handler(
       },
     });
 
-    await sendOtpVerificationEmail(email, otpCode, true, view.link.teamId, {
-      linkBrandId: view.link.brandId,
-      dataroomBrandId: view.link.dataroom?.brandId,
-    });
+    await sendOtpVerificationEmail(email, otpCode, true);
 
     return res.status(200).json({
       type: "email-verification",

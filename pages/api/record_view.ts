@@ -3,10 +3,10 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { z } from "zod";
 
 import { newId } from "@/lib/id-helper";
-import { publishPageView } from "@/lib/tinybird";
+import { publishPageView } from "@/lib/analytics-store";
 import { Geo } from "@/lib/types";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
-import { LOCALHOST_GEO_DATA, getGeoData } from "@/lib/utils/geo";
+import { getGeoData } from "@/lib/utils/geo";
 import { userAgentFromString } from "@/lib/utils/user-agent";
 
 const bodyValidation = z.object({
@@ -50,8 +50,7 @@ export default async function handle(
     return;
   }
 
-  const geo: Geo =
-    process.env.VERCEL === "1" ? getGeoData(req.headers) : LOCALHOST_GEO_DATA;
+  const geo: Geo = getGeoData(req.headers);
 
   const referer = req.headers.referer;
   const ua = userAgentFromString(req.headers["user-agent"]);
@@ -122,7 +121,7 @@ export default async function handle(
     res.status(200).json({ message: "View recorded" });
   } catch (error) {
     log({
-      message: `Failed to record view (tinybird) for ${linkId}. \n\n ${error}`,
+      message: `Failed to record view for ${linkId}. \n\n ${error}`,
       type: "error",
       mention: true,
     });

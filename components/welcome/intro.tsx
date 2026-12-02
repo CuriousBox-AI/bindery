@@ -31,15 +31,14 @@ export default function Intro() {
           className="font-display text-4xl font-bold text-foreground transition-colors sm:text-5xl"
           variants={STAGGER_CHILD_VARIANTS}
         >
-          Welcome to{" "}
-          <span className="font-bold tracking-tighter">Papermark</span>
+          Welcome to <span className="font-bold tracking-tighter">Bindery</span>
         </motion.h1>
         <motion.p
           className="max-w-md text-accent-foreground/80 transition-colors sm:text-lg"
           variants={STAGGER_CHILD_VARIANTS}
         >
-          Papermark gives you the power to securely share your documents with an
-          impression that lasts.
+          Securely share documents and videos, and see exactly how people engage
+          with them.
         </motion.p>
         <motion.div
           variants={STAGGER_CHILD_VARIANTS}

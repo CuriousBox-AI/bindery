@@ -1,7 +1,6 @@
 import { NextRouter } from "next/router";
 
 import slugify from "@sindresorhus/slugify";
-import { upload } from "@vercel/blob/client";
 import { transliterate } from "transliteration";
 import bcrypt from "bcryptjs";
 import * as chrono from "chrono-node";
@@ -61,102 +60,20 @@ export async function fetcher<JSON = any>(
 }
 
 export const logStore = async ({ object }: { object: any }) => {
-  /* If in development or env variable not set, log to the console */
-  if (
-    process.env.NODE_ENV === "development" ||
-    !process.env.PPMK_STORE_WEBHOOK_URL
-  ) {
-    console.log(object);
-    return;
-  }
-
-  try {
-    if (process.env.PPMK_STORE_WEBHOOK_URL) {
-      return await fetch(process.env.PPMK_STORE_WEBHOOK_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(object),
-      });
-    }
-  } catch (e) {
-    console.error("Error logging store:", e);
-    return;
-  }
+  console.log(object);
 };
 
-const LOG_TIMEOUT_MS = 2500;
-
-const postJsonWithTimeout = async (
-  url: string,
-  body: unknown,
-  timeoutMs: number,
-) => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  timeoutId.unref?.();
-  try {
-    return await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
-};
-
+/** Server-side log line; errors go to stderr. */
 export const log = async ({
   message,
   type,
-  mention = false,
 }: {
   message: string;
   type: "info" | "cron" | "links" | "error" | "trial";
   mention?: boolean;
 }) => {
-  /* If in development or env variable not set, log to the console */
-  if (
-    process.env.NODE_ENV === "development" ||
-    !process.env.PPMK_SLACK_WEBHOOK_URL
-  ) {
-    console.log(message);
-    return;
-  }
-
-  /* Log a message to channel */
-  try {
-    const payload = {
-      blocks: [
-        {
-          type: "section",
-          text: {
-            type: "mrkdwn",
-            // prettier-ignore
-            text: `${mention ? "<@U05BTDUKPLZ> " : ""}${type === "error" ? ":rotating_light: " : ""}${message}`,
-          },
-        },
-      ],
-    };
-
-    if (type === "trial" && process.env.PPMK_TRIAL_SLACK_WEBHOOK_URL) {
-      return await postJsonWithTimeout(
-        process.env.PPMK_TRIAL_SLACK_WEBHOOK_URL,
-        payload,
-        LOG_TIMEOUT_MS,
-      );
-    }
-
-    return await postJsonWithTimeout(
-      `${process.env.PPMK_SLACK_WEBHOOK_URL}`,
-      payload,
-      LOG_TIMEOUT_MS,
-    );
-  } catch (e) {}
+  if (type === "error") console.error(message);
+  else console.log(message);
 };
 
 export function bytesToSize(bytes: number) {
@@ -409,38 +326,11 @@ export function buildAttachmentDispositionForName(filename: string): string {
   return buildContentDisposition(filename, slug);
 }
 
-export const daysLeft = (
-  accountCreationDate: Date,
-  maxDays: number,
-): number => {
-  const now = new Date();
-  const endPeriodDate = new Date(accountCreationDate);
-  endPeriodDate.setDate(accountCreationDate.getDate() + maxDays);
-
-  const diffInMilliseconds = endPeriodDate.getTime() - now.getTime();
-
-  // Convert milliseconds to days and round down to show complete days remaining
-  return Math.floor(diffInMilliseconds / (1000 * 60 * 60 * 24));
-};
-
-const cutoffDate = new Date("2023-10-17T00:00:00.000Z");
-
-export const calculateDaysLeft = (accountCreationDate: Date): number => {
-  let maxDays;
-  if (accountCreationDate < cutoffDate) {
-    maxDays = 30;
-    accountCreationDate = new Date("2023-10-01T00:00:00.000Z");
-  } else {
-    maxDays = 14;
-  }
-  return daysLeft(accountCreationDate, maxDays);
-};
-
 export function constructMetadata({
-  title = "Papermark | The Open Source DocSend Alternative",
-  description = "Papermark is an open-source document sharing alternative to DocSend with built-in engagement analytics and 100% white-labeling.",
-  image = "https://www.papermark.com/_static/meta-image.png",
-  favicon = "/favicon.ico",
+  title = "Bindery",
+  description = "Share documents and videos securely, with analytics.",
+  image = "/favicon.svg",
+  favicon = "/favicon.svg",
   noIndex = false,
 }: {
   title?: string;
@@ -466,7 +356,6 @@ export function constructMetadata({
       title,
       description,
       images: [image],
-      creator: "@papermarkio",
     },
     favicon,
     ...(noIndex && {
@@ -528,7 +417,7 @@ export const convertDataUrlToBuffer = (
       : mimeType === "image/jpeg"
         ? "image.jpg"
         : mimeType === "image/x-icon" || mimeType === "image/vnd.microsoft.icon"
-          ? "favicon.ico"
+          ? "favicon.svg"
           : "image";
 
   return { buffer, mimeType, filename };
@@ -565,12 +454,18 @@ export const uploadImage = async (
   file: File,
   uploadType: "profile" | "assets" = "assets",
 ) => {
-  const newBlob = await upload(file.name, file, {
-    access: "public",
-    handleUploadUrl: `/api/file/image-upload?type=${uploadType}`,
+  const params = new URLSearchParams({ type: uploadType, name: file.name });
+  const response = await fetch(`/api/file/image-upload?${params}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type },
+    body: file,
   });
-
-  return newBlob.url;
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({ error: null }));
+    throw new Error(error || "Image upload failed");
+  }
+  const { url } = (await response.json()) as { url: string };
+  return url;
 };
 
 /**

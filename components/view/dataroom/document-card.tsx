@@ -3,14 +3,12 @@ import { useRouter } from "next/router";
 import React from "react";
 
 import { Download, MoreVerticalIcon } from "lucide-react";
-
-import { type DataroomCardLayout } from "@/ee/features/branding/lib/dataroom-viewer-layout";
 import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { timeAgoLocalized } from "@/lib/i18n/format";
-import { asSupportedLocale, DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, asSupportedLocale } from "@/lib/i18n/locales";
 import { cn } from "@/lib/utils";
 import { downloadFromLinkEndpoint } from "@/lib/utils/download-document";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
@@ -29,6 +27,7 @@ import { compactDataroomListGridClass } from "@/components/view/dataroom/compact
 import { useViewerSurfaceTheme } from "@/components/view/viewer/viewer-surface-theme";
 
 import { DocumentVersion } from "../viewer/dataroom-viewer";
+import { type DataroomCardLayout } from "./card-layout";
 
 function formatEditorialFileSize(bytes?: number | bigint | null): string {
   if (bytes == null) return "—";
@@ -137,7 +136,12 @@ export default function DocumentCard({
   const handleDocumentClick = (e: React.MouseEvent) => {
     if (isProcessing) {
       e.preventDefault();
-      toast.error(t("navToasts.documentStillProcessing", "Document is still processing. Please wait a moment and try again."));
+      toast.error(
+        t(
+          "navToasts.documentStillProcessing",
+          "Document is still processing. Please wait a moment and try again.",
+        ),
+      );
       return;
     }
 
@@ -167,7 +171,12 @@ export default function DocumentCard({
 
   const downloadDocument = async () => {
     if (isPreview) {
-      toast.error(t("navToasts.cannotDownloadDocPreview", "You cannot download dataroom document in preview mode."));
+      toast.error(
+        t(
+          "navToasts.cannotDownloadDocPreview",
+          "You cannot download dataroom document in preview mode.",
+        ),
+      );
       return;
     }
 
@@ -183,7 +192,8 @@ export default function DocumentCard({
     toast.promise(downloadPromise, {
       loading: t("navToasts.downloadPreparing", "Preparing download..."),
       success: t("navToasts.downloadSuccess", "File downloaded successfully"),
-      error: (err) => err.message || t("navToasts.downloadFailed", "Failed to download file"),
+      error: (err) =>
+        err.message || t("navToasts.downloadFailed", "Failed to download file"),
     });
   };
 
@@ -208,8 +218,8 @@ export default function DocumentCard({
           size="icon"
           className={cn(
             "h-8 w-8 border bg-transparent p-0",
-            "text-[var(--viewer-control-icon)] border-[var(--viewer-control-border)] hover:bg-[var(--viewer-control-bg)]",
-            "group-hover/row:text-[var(--viewer-text)] group-hover/row:border-[var(--viewer-control-border-strong)]",
+            "border-[var(--viewer-control-border)] text-[var(--viewer-control-icon)] hover:bg-[var(--viewer-control-bg)]",
+            "group-hover/row:border-[var(--viewer-control-border-strong)] group-hover/row:text-[var(--viewer-text)]",
           )}
           aria-label={t("cards.openMenu", "Open menu")}
         >
@@ -217,7 +227,9 @@ export default function DocumentCard({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{t("cards.actionsLabel", "Actions")}</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t("cards.actionsLabel", "Actions")}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           onClick={(e) => {
             e.preventDefault();
@@ -251,7 +263,9 @@ export default function DocumentCard({
           onClick={handleDocumentClick}
           className="absolute inset-0 z-0 cursor-pointer"
           disabled={isProcessing}
-          aria-label={t("cards.openDocument", "Open document {{name}}", { name: document.name })}
+          aria-label={t("cards.openDocument", "Open document {{name}}", {
+            name: document.name,
+          })}
         />
 
         {/* Preview area */}
@@ -324,11 +338,10 @@ export default function DocumentCard({
       compactShowActionsColumn,
       compactShowIndexColumn,
     );
-    const showUpdatedCell =
-      compactShowUpdatedColumn && showLastUpdated;
+    const showUpdatedCell = compactShowUpdatedColumn && showLastUpdated;
     const actionsSlot = compactShowActionsColumn ? (
       downloadMenuButton ? (
-        <div className="z-10 flex justify-end pointer-events-auto">
+        <div className="pointer-events-auto z-10 flex justify-end">
           {downloadMenuButton}
         </div>
       ) : (
@@ -385,18 +398,19 @@ export default function DocumentCard({
               {indexLabel}
             </span>
           ) : null}
-          <div className="flex min-w-0 flex-1 items-center gap-3">{nameBlock}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {nameBlock}
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             {showUpdatedCell ? (
               <p className="max-w-[38vw] truncate text-xs tabular-nums text-[var(--viewer-muted-text)]">
-                {timeAgoLocalized(
-                  document.versions[0].updatedAt,
-                  activeLocale,
-                )}
+                {timeAgoLocalized(document.versions[0].updatedAt, activeLocale)}
               </p>
             ) : null}
             {compactShowActionsColumn && downloadMenuButton ? (
-              <div className="z-10 pointer-events-auto">{downloadMenuButton}</div>
+              <div className="pointer-events-auto z-10">
+                {downloadMenuButton}
+              </div>
             ) : null}
           </div>
         </div>
@@ -414,10 +428,7 @@ export default function DocumentCard({
           <div className="flex min-w-0 items-center gap-3">{nameBlock}</div>
           {showUpdatedCell ? (
             <p className="truncate text-right text-xs tabular-nums text-[var(--viewer-muted-text)]">
-              {timeAgoLocalized(
-                document.versions[0].updatedAt,
-                activeLocale,
-              )}
+              {timeAgoLocalized(document.versions[0].updatedAt, activeLocale)}
             </p>
           ) : null}
           {actionsSlot}
@@ -437,9 +448,12 @@ export default function DocumentCard({
         ? "NOTION"
         : (ver?.type ?? "").replace(/\./g, "").slice(0, 8).toUpperCase() ||
           "FILE";
-    const captionLabel = documentFolderLabel || t("cards.documents", "Documents");
+    const captionLabel =
+      documentFolderLabel || t("cards.documents", "Documents");
     const updatedLabel = showLastUpdated
-      ? t("cards.updated", "Updated {{when}}", { when: timeAgoLocalized(ver.updatedAt, activeLocale) })
+      ? t("cards.updated", "Updated {{when}}", {
+          when: timeAgoLocalized(ver.updatedAt, activeLocale),
+        })
       : null;
 
     return (
@@ -457,7 +471,9 @@ export default function DocumentCard({
           onClick={handleDocumentClick}
           className="absolute inset-0 z-0 cursor-pointer"
           disabled={isProcessing}
-          aria-label={t("cards.openDocument", "Open document {{name}}", { name: document.name })}
+          aria-label={t("cards.openDocument", "Open document {{name}}", {
+            name: document.name,
+          })}
         />
         <div className="pointer-events-none relative z-[1] flex flex-col gap-2 md:hidden">
           <div className="flex items-start justify-between gap-3 pl-7">

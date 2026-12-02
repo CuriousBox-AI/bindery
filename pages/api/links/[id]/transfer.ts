@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser } from "@/lib/types";
 import { decryptEncrpytedPassword } from "@/lib/utils";
 
@@ -86,7 +87,6 @@ export default async function handle(
         linkType: true,
         documentId: true,
         dataroomId: true,
-        dataroom: { select: { isFrozen: true } },
       },
     });
 
@@ -113,13 +113,6 @@ export default async function handle(
       res,
     });
     if (sourceDenied) return;
-
-    if (existingLink.dataroom?.isFrozen) {
-      return res.status(403).json({
-        error:
-          "This data room is frozen. You cannot transfer links out of a frozen data room.",
-      });
-    }
 
     const newLinkType =
       targetType === "DATAROOM"
@@ -158,18 +151,12 @@ export default async function handle(
     } else {
       const destinationDataroom = await prisma.dataroom.findUnique({
         where: { id: targetId, teamId },
-        select: { isFrozen: true },
+        select: { id: true },
       });
       if (!destinationDataroom) {
         return res
           .status(404)
           .json({ error: "Destination data room not found." });
-      }
-      if (destinationDataroom.isFrozen) {
-        return res.status(403).json({
-          error:
-            "This data room is frozen. You cannot transfer links into a frozen data room.",
-        });
       }
 
       const destinationDenied = await enforceDataroomMemberScope({
@@ -197,14 +184,8 @@ export default async function handle(
           groupId: null,
           permissionGroupId: null,
           audienceType: LinkAudienceType.GENERAL,
-          uploadFolderIds: [],
-          // Document links cannot use these data-room-only capabilities.
-          ...(becomingDocumentLink && {
-            enableUpload: false,
-            isFileRequestOnly: false,
-            enableIndexFile: false,
-            enableConversation: false,
-          }),
+          // Document links cannot use data-room-only capabilities.
+          ...(becomingDocumentLink && { enableIndexFile: false }),
         },
         include: {
           customFields: true,
@@ -229,14 +210,12 @@ export default async function handle(
       return link;
     });
 
-    // Refresh the cached link payload (covers both the id and domain routes).
+    // Refresh the cached link payload.
     // Revalidation is best-effort: the transfer already succeeded, so bound the
     // request with a timeout and swallow any failure so a slow or unreachable
     // revalidate endpoint can't stall this response.
     await fetch(
-      `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${id}&hasDomain=${
-        updatedLink.domainId ? "true" : "false"
-      }`,
+      `${internalAppUrl()}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${id}`,
       { signal: AbortSignal.timeout(5000) },
     ).catch(() => {});
 

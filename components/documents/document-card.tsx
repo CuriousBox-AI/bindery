@@ -4,7 +4,6 @@ import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 
 import { TeamContextType } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
   BetweenHorizontalStartIcon,
   ChevronRight,
@@ -23,14 +22,11 @@ import { toast } from "sonner";
 import { mutate } from "swr";
 
 import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
-import useLimits from "@/lib/swr/use-limits";
 import { DocumentWithLinksAndLinkCountAndViewCount } from "@/lib/types";
 import { cn, getBreadcrumbPath, nFormatter, timeAgo } from "@/lib/utils";
 import { fileIcon } from "@/lib/utils/get-file-icon";
 import { useCopyToClipboard } from "@/lib/utils/use-copy-to-clipboard";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
-import { DataroomTrialModal } from "@/components/datarooms/dataroom-trial-modal";
 import { AddToDataroomModal } from "@/components/documents/add-document-to-dataroom-modal";
 import { DocumentPreviewModal } from "@/components/documents/document-preview-modal";
 import { EditDocumentNameModal } from "@/components/documents/edit-document-name-modal";
@@ -75,21 +71,18 @@ export default function DocumentsCard({
   const [moveFolderOpen, setMoveFolderOpen] = useState<boolean>(false);
   const [renameOpen, setRenameOpen] = useState<boolean>(false);
   const [addDataroomOpen, setAddDataroomOpen] = useState<boolean>(false);
-  const [trialModalOpen, setTrialModalOpen] = useState<boolean>(false);
-  const [planModalOpen, setPlanModalOpen] = useState<boolean>(false);
   const [previewOpen, setPreviewOpen] = useState<boolean>(false);
 
   const { datarooms } = useDataroomsSimple();
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
-  const { canAddDocuments } = useLimits();
 
   /** current folder name */
   const currentFolderPath = router.query.name as string[] | undefined;
 
   function handleCopyToClipboard(id: string) {
     copyToClipboard(
-      `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${id}`,
+      `${process.env.NEXT_PUBLIC_BASE_URL}/view/${id}`,
       "Link copied to clipboard.",
     );
   }
@@ -300,8 +293,7 @@ export default function DocumentsCard({
       {
         loading: "Hiding document from All Documents...",
         success: "Document hidden from All Documents.",
-        error: (err) =>
-          err.message || "Failed to hide document. Try again.",
+        error: (err) => err.message || "Failed to hide document. Try again.",
       },
     );
   };
@@ -335,10 +327,7 @@ export default function DocumentsCard({
                   className="relative block w-full min-w-0 truncate"
                 >
                   <span className="block truncate">{prismaDocument.name}</span>
-                  <span
-                    className="absolute inset-0 z-0"
-                    aria-hidden
-                  />
+                  <span className="absolute inset-0 z-0" aria-hidden />
                 </Link>
               </h2>
               {prismaDocument._count.datarooms > 0 && (
@@ -454,7 +443,6 @@ export default function DocumentsCard({
               {/* INFO: Duplicate document is disabled for now */}
               {/* <DropdownMenuItem
                 onClick={(e) => handleDuplicateDocument(e)}
-                disabled={!canAddDocuments}
               >
                 <Layers2Icon className="mr-2 h-4 w-4" />
                 Duplicate document
@@ -511,21 +499,6 @@ export default function DocumentsCard({
           setOpen={setAddDataroomOpen}
           documentId={prismaDocument.id}
           documentName={prismaDocument.name}
-        />
-      ) : null}
-
-      {trialModalOpen ? (
-        <DataroomTrialModal
-          openModal={trialModalOpen}
-          setOpenModal={setTrialModalOpen}
-        />
-      ) : null}
-      {planModalOpen ? (
-        <UpgradePlanModal
-          clickedPlan={PlanEnum.DataRooms}
-          trigger="datarooms"
-          open={planModalOpen}
-          setOpen={setPlanModalOpen}
         />
       ) : null}
 

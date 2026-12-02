@@ -23,7 +23,9 @@ export default function Preview({
     metaFavicon: favicon,
   } = data;
 
-  const hostname = "papermark.com";
+  const hostname =
+    process.env.NEXT_PUBLIC_APP_BASE_HOST ||
+    (typeof window !== "undefined" ? window.location.hostname : "");
 
   return (
     <div>
@@ -51,7 +53,7 @@ export default function Preview({
             <ImagePreview image={image} />
             <div className="absolute bottom-2 left-2 flex min-h-6 flex-row items-center gap-2 rounded-md bg-[#414142] px-2 py-1">
               <img
-                src={(favicon || "/favicon.ico") as string}
+                src={(favicon || "/favicon.svg") as string}
                 alt="Preview"
                 className="h-4 w-4 rounded-md object-contain"
               />
@@ -90,7 +92,7 @@ export default function Preview({
             <div className="flex flex-col gap-1 border-t border-border bg-white p-3">
               <div className="flex flex-row items-center gap-2">
                 <img
-                  src={(favicon || "/favicon.ico") as string}
+                  src={(favicon || "/favicon.svg") as string}
                   alt="Preview"
                   className="h-4 w-4 rounded-md object-contain"
                 />
@@ -147,7 +149,7 @@ export default function Preview({
               )}
               <div className="flex flex-row items-center gap-2">
                 <img
-                  src={(favicon || "/favicon.ico") as string}
+                  src={(favicon || "/favicon.svg") as string}
                   alt="Preview"
                   className="h-4 w-4 rounded-md object-contain"
                 />

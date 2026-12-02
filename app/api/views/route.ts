@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { reportDeniedAccessAttempt } from "@/ee/features/access-notifications";
-import { ipAddress, waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth";
 
+import {
+  assertAgreementAccepted,
+  normalizeSignerEmail,
+  normalizeSignerName,
+  recordAgreementAcceptance,
+} from "@/lib/agreements/access";
 import { hashToken } from "@/lib/api/auth/token";
 import { authOptions } from "@/lib/auth/auth-options";
 import {
@@ -16,26 +20,14 @@ import {
 } from "@/lib/auth/link-session";
 import { verifyPreviewSession } from "@/lib/auth/preview-auth";
 import { PreviewSession } from "@/lib/auth/preview-auth";
-import { isEmbeddableUrl } from "@/lib/edge-config/embeddable-domains";
 import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verification";
 import { getFeatureFlags } from "@/lib/featureFlags";
-import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
-import { notifyDocumentView } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
-import {
-  getSignedAgreementAccessCookieName,
-  parseSignedAgreementAccessToken,
-} from "@/lib/signing/access-token";
-import {
-  ensureAgreementResponseForAccess,
-  normalizeSignerEmail,
-  normalizeSignerName,
-} from "@/lib/signing/agreements";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
@@ -45,8 +37,9 @@ import {
   stripTrailingPasswordWhitespace,
 } from "@/lib/utils";
 import { generateOTP } from "@/lib/utils/generate-otp";
-import { LOCALHOST_IP } from "@/lib/utils/geo";
+import { waitUntil } from "@/lib/utils/background";
 import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
+import { getRequestIp } from "@/lib/utils/ip";
 import { resolveHtmlContentForRender } from "@/lib/utils/html-document";
 import { validateEmail } from "@/lib/utils/validate-email";
 
@@ -78,24 +71,17 @@ export async function POST(request: NextRequest) {
       email,
       password,
       name,
-      agreementResponseId,
       hasConfirmedAgreement,
     } = data as {
       email: string;
       password: string;
       name?: string;
-      agreementResponseId?: string;
       hasConfirmedAgreement?: boolean;
     };
 
     // Add customFields to the data extraction
     const { customFields } = data as {
       customFields?: { [key: string]: string };
-    };
-
-    // INFO: for using the advanced excel viewer
-    const { useAdvancedExcelViewer } = data as {
-      useAdvancedExcelViewer: boolean;
     };
 
     // previewToken is used to determine if the view is a preview and therefore should not be recorded
@@ -123,11 +109,9 @@ export async function POST(request: NextRequest) {
         enableNotification: true,
         emailAuthenticated: true,
         password: true,
-        domainSlug: true,
         isArchived: true,
         deletedAt: true,
         expiresAt: true,
-        slug: true,
         allowList: true,
         denyList: true,
         enableAgreement: true,
@@ -135,7 +119,6 @@ export async function POST(request: NextRequest) {
         agreement: {
           select: {
             id: true,
-            signingProvider: true,
             contentType: true,
             requireName: true,
           },
@@ -143,24 +126,15 @@ export async function POST(request: NextRequest) {
         enableWatermark: true,
         watermarkConfig: true,
         teamId: true,
-        brandId: true,
         team: {
           select: {
-            plan: true,
             globalBlockList: true,
-            agentsEnabled: true,
-            pauseStartsAt: true,
           },
         },
         customFields: {
           select: {
             identifier: true,
             label: true,
-          },
-        },
-        document: {
-          select: {
-            agentsEnabled: true,
           },
         },
         visitorGroups: {
@@ -270,46 +244,7 @@ export async function POST(request: NextRequest) {
     let effectiveEmail = normalizeSignerEmail(email);
     let effectiveName = normalizeSignerName(name);
 
-    const signedAccessCookieValue =
-      link.enableAgreement && link.agreement
-        ? request.cookies.get(getSignedAgreementAccessCookieName(linkId))?.value
-        : undefined;
-    const signedAccessPayload = parseSignedAgreementAccessToken(
-      signedAccessCookieValue,
-    );
-    const cookieAgreementResponseId =
-      link.enableAgreement &&
-      link.agreement &&
-      signedAccessPayload &&
-      signedAccessPayload.linkId === linkId &&
-      signedAccessPayload.agreementId === link.agreement.id
-        ? signedAccessPayload.agreementResponseId
-        : null;
-
-    let verifiedAgreementResponse: Awaited<
-      ReturnType<typeof ensureAgreementResponseForAccess>
-    > | null = null;
-
     if (!isTeamMember) {
-      if (cookieAgreementResponseId && link.enableAgreement && link.agreement) {
-        try {
-          verifiedAgreementResponse = await ensureAgreementResponseForAccess({
-            agreement: link.agreement,
-            linkId,
-            agreementResponseId: cookieAgreementResponseId,
-            skipSignerIdentityCheck: true,
-          });
-          effectiveEmail =
-            normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-            effectiveEmail;
-          effectiveName =
-            normalizeSignerName(verifiedAgreementResponse.signerName) ??
-            effectiveName;
-        } catch {
-          // Continue with the submitted identity; the agreement gate below will fail closed if needed.
-        }
-      }
-
       // Check if email is required for visiting the link
       if (link.emailProtected) {
         if (!effectiveEmail || effectiveEmail.trim() === "") {
@@ -370,43 +305,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (
-        link.enableAgreement &&
-        link.agreement &&
-        !verifiedAgreementResponse
-      ) {
-        const resolvedAgreementResponseId =
-          agreementResponseId ?? cookieAgreementResponseId ?? undefined;
-
-        const hasCookieIdentityProof =
-          !!cookieAgreementResponseId &&
-          (!agreementResponseId ||
-            agreementResponseId === cookieAgreementResponseId);
-
+      if (link.enableAgreement && link.agreement) {
         try {
-          verifiedAgreementResponse = await ensureAgreementResponseForAccess({
+          assertAgreementAccepted({
             agreement: link.agreement,
-            linkId,
-            agreementResponseId: resolvedAgreementResponseId,
             hasConfirmedAgreement,
-            signerEmail: effectiveEmail,
             signerName: effectiveName,
-            requireSignerEmail: link.emailProtected,
-            skipSignerIdentityCheck: hasCookieIdentityProof,
           });
-          effectiveEmail =
-            normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-            effectiveEmail;
-          effectiveName =
-            normalizeSignerName(verifiedAgreementResponse.signerName) ??
-            effectiveName;
         } catch (error) {
           return NextResponse.json(
             {
               message:
                 error instanceof Error
                   ? error.message
-                  : "Agreement signing is required.",
+                  : "Agreement to NDA is required.",
             },
             { status: 400 },
           );
@@ -431,14 +343,6 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        waitUntil(
-          reportDeniedAccessAttempt(
-            link,
-            effectiveEmail ?? "",
-            emailAccess.reason,
-          ),
-        );
-
         return NextResponse.json(
           {
             message:
@@ -454,7 +358,7 @@ export async function POST(request: NextRequest) {
       // 1) email verification is required and
       // 2) code is not provided or token not provided
       if (link.emailAuthenticated && !code && !token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
 
         // Rate limit per email/link combination (1 per 30 seconds) to prevent OTP flooding
         const { success: emailLimitSuccess } = await ratelimit(1, "30 s").limit(
@@ -504,8 +408,6 @@ export async function POST(request: NextRequest) {
             effectiveEmail ?? "",
             otpCode,
             false,
-            link.teamId!,
-            { linkBrandId: link.brandId },
           ),
         );
         return NextResponse.json({
@@ -515,7 +417,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && code) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-otp:${ipAddressValue}`,
         );
@@ -584,7 +486,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-email:${ipAddressValue}`,
         );
@@ -631,30 +533,6 @@ export async function POST(request: NextRequest) {
         }
 
         isEmailVerified = true;
-      }
-    }
-
-    if (
-      !verifiedAgreementResponse &&
-      cookieAgreementResponseId &&
-      link.enableAgreement &&
-      link.agreement
-    ) {
-      try {
-        verifiedAgreementResponse = await ensureAgreementResponseForAccess({
-          agreement: link.agreement,
-          linkId,
-          agreementResponseId: cookieAgreementResponseId,
-          skipSignerIdentityCheck: true,
-        });
-        effectiveEmail =
-          normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-          effectiveEmail;
-        effectiveName =
-          normalizeSignerName(verifiedAgreementResponse.signerName) ??
-          effectiveName;
-      } catch {
-        // Existing link sessions still grant access; ignore stale signed identity cookies.
       }
     }
 
@@ -750,14 +628,13 @@ export async function POST(request: NextRequest) {
           select: { id: true },
         });
 
-        if (verifiedAgreementResponse) {
-          await prisma.agreementResponse.update({
-            where: {
-              id: verifiedAgreementResponse.id,
-            },
-            data: {
-              viewId: newView.id,
-            },
+        if (link.enableAgreement && link.agreement && hasConfirmedAgreement) {
+          await recordAgreementAcceptance({
+            agreementId: link.agreement.id,
+            linkId,
+            viewId: newView.id,
+            signerEmail: effectiveEmail,
+            signerName: effectiveName,
           });
         }
         console.timeEnd("create-view");
@@ -774,8 +651,7 @@ export async function POST(request: NextRequest) {
         const featureFlags = await getFeatureFlags({
           teamId: link.teamId!,
         });
-        const inDocumentLinks =
-          !link.team?.plan.includes("free") || featureFlags.inDocumentLinks;
+        const inDocumentLinks = featureFlags.inDocumentLinks;
 
         // get pages from document version
         console.time("get-pages");
@@ -856,20 +732,12 @@ export async function POST(request: NextRequest) {
         }
 
         if (documentVersion.type === "sheet") {
-          if (useAdvancedExcelViewer) {
-            documentVersion.file = await getAdvancedExcelFileUrl({
-              file: documentVersion.file,
-              storageType: documentVersion.storageType,
-            });
-          } else {
-            const fileUrl = await getFile({
-              data: documentVersion.file,
-              type: documentVersion.storageType,
-            });
+          const fileUrl = await getFile({
+            data: documentVersion.file,
+            type: documentVersion.storageType,
+          });
 
-            const data = await parseSheet({ fileUrl });
-            sheetData = data;
-          }
+          sheetData = await parseSheet({ fileUrl });
         }
 
         if (documentVersion.type === "html") {
@@ -901,15 +769,10 @@ export async function POST(request: NextRequest) {
         console.timeEnd("get-file");
       }
 
-      const isPaused =
-        link.team?.pauseStartsAt && link.team?.pauseStartsAt <= new Date()
-          ? true
-          : false;
-
       if (newView) {
         // Record view in the background to avoid blocking the response
         waitUntil(
-          // Record link view in Tinybird
+          // Record link view in the analytics store
           recordLinkView({
             req: request,
             clickId: newId("linkView"),
@@ -918,33 +781,9 @@ export async function POST(request: NextRequest) {
             documentId,
             teamId: link.teamId!,
             enableNotification: link.enableNotification,
-            isPaused,
           }),
         );
-        if (!isPreview) {
-          waitUntil(
-            notifyDocumentView({
-              teamId: link.teamId!,
-              documentId,
-              linkId,
-              viewerEmail: effectiveEmail ?? undefined,
-              viewerId: viewer?.id ?? undefined,
-              teamIsPaused: isPaused,
-            }).catch((error) => {
-              console.error("Error sending Slack notification:", error);
-            }),
-          );
-        }
       }
-
-      // Determine if AI agents should be enabled (requires both team and document level)
-      const agentsEnabled =
-        link.team?.agentsEnabled && link.document?.agentsEnabled;
-
-      const isLinkType = documentVersion?.type === "link";
-      const isEmbeddable = isLinkType
-        ? await isEmbeddableUrl(documentVersion?.file)
-        : false;
 
       const returnObject = {
         message: "View recorded",
@@ -957,15 +796,13 @@ export async function POST(request: NextRequest) {
               documentVersion.type === "image" ||
               documentVersion.type === "zip" ||
               documentVersion.type === "video" ||
-              documentVersion.type === "link")) ||
-          (documentVersion && useAdvancedExcelViewer)
+              documentVersion.type === "link"))
             ? documentVersion.file
             : undefined,
         pages: documentPages ? documentPages : undefined,
         sheetData:
           documentVersion &&
-          documentVersion.type === "sheet" &&
-          !useAdvancedExcelViewer
+          documentVersion.type === "sheet"
             ? sheetData
             : undefined,
         htmlContent:
@@ -986,20 +823,16 @@ export async function POST(request: NextRequest) {
           WatermarkConfigSchema.parse(link.watermarkConfig).text.includes(
             "{{ipAddress}}",
           )
-            ? process.env.VERCEL === "1"
-              ? ipAddress(request)
-              : LOCALHOST_IP
+            ? getRequestIp(request)
             : undefined,
         verificationToken: hashedVerificationToken ?? undefined,
         ...(isTeamMember && { isTeamMember: true }),
-        ...(agentsEnabled && { agentsEnabled: true }),
-        ...(isEmbeddable && { isEmbeddable: true }),
       };
 
       const response = NextResponse.json(returnObject);
 
       if (!isPreview && newView) {
-        const ipAddressValue = ipAddress(request) ?? LOCALHOST_IP;
+        const ipAddressValue = getRequestIp(request);
         const userAgent = request.headers.get("user-agent") ?? "unknown";
         const fingerprint = generateSessionFingerprint(
           collectFingerprintHeaders(request.headers),

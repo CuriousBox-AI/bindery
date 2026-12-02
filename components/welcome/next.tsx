@@ -30,7 +30,7 @@ export default function Next() {
         className="flex flex-col items-center space-y-10 text-center"
       >
         <p className="text-2xl font-bold tracking-tighter text-foreground">
-          Papermark
+          Bindery
         </p>
         <h1 className="font-display max-w-md text-3xl font-semibold transition-colors sm:text-4xl">
           What do you want to share today?
@@ -45,7 +45,7 @@ export default function Next() {
             router.push({
               pathname: "/welcome",
               query: {
-                type: "select",
+                type: "document",
               },
             })
           }
@@ -75,22 +75,6 @@ export default function Next() {
           </p>
         </button>
       </motion.div>
-
-      {/* <motion.div variants={STAGGER_CHILD_VARIANTS} className="text-center">
-        <button
-          className="text-center text-sm text-muted-foreground underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
-          onClick={() =>
-            router.push({
-              pathname: "/welcome",
-              query: {
-                type: "dataroom",
-              },
-            })
-          }
-        >
-          Sharing Data Room is possible in 7 day free trial
-        </button>
-      </motion.div> */}
     </motion.div>
   );
 }

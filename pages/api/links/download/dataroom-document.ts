@@ -1,12 +1,11 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { ItemType, ViewType } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
 
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { getFile } from "@/lib/files/get-file";
-import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
@@ -177,29 +176,6 @@ export default async function handle(
             .map((permission) => permission.itemId as string),
         );
 
-        // Fallback: viewer-uploaded docs aren't tied to the link's
-        // permission group. Allow the original uploader through, scoped to
-        // the current viewer's id.
-        const candidateDocIds = downloadDocuments
-          .filter((doc) => !permittedDocumentIds.has(doc.id))
-          .map((doc) => doc.id);
-
-        if (candidateDocIds.length > 0 && view.viewerId) {
-          const viewerUploads = await prisma.documentUpload.findMany({
-            where: {
-              linkId,
-              viewerId: view.viewerId,
-              dataroomDocumentId: { in: candidateDocIds },
-            },
-            select: { dataroomDocumentId: true },
-          });
-          for (const upload of viewerUploads) {
-            if (upload.dataroomDocumentId) {
-              permittedDocumentIds.add(upload.dataroomDocumentId);
-            }
-          }
-        }
-
         downloadDocuments = downloadDocuments.filter((doc) =>
           permittedDocumentIds.has(doc.id),
         );
@@ -226,20 +202,6 @@ export default async function handle(
         },
       });
 
-      if (view.link.teamId) {
-        waitUntil(
-          notifyDocumentDownload({
-            teamId: view.link.teamId,
-            documentId,
-            dataroomId: view.dataroom.id,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: view.viewerId ?? undefined,
-          }),
-        );
-      } else {
-        console.log("No teamId found, skipping Slack notification");
-      }
 
       const file =
         view.link.enableWatermark &&
@@ -279,7 +241,7 @@ export default async function handle(
         view.link.watermarkConfig
       ) {
         const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
+          `${internalAppUrl()}/api/mupdf/annotate-document`,
           {
             method: "POST",
             headers: {

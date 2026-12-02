@@ -1,24 +1,16 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
-import { hashToken } from "@/lib/api/auth/token";
 import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { processDocument } from "@/lib/api/documents/process-document";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { log, serializeFileSize } from "@/lib/utils";
-import { supportsAdvancedExcelMode } from "@/lib/utils/get-content-type";
 import { documentUploadSchema } from "@/lib/zod/url-validation";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,
@@ -367,40 +359,11 @@ export default async function handle(
     // POST /api/teams/:teamId/documents
     const { teamId } = req.query as { teamId: string };
 
-    // Check for API token first
-    const authHeader = req.headers.authorization;
-    let userId: string;
-    let token: string | null = null;
-
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.replace("Bearer ", "");
-      const hashedToken = hashToken(token);
-
-      // Look up token in database
-      const restrictedToken = await prisma.restrictedToken.findUnique({
-        where: { hashedKey: hashedToken },
-        select: { userId: true, teamId: true },
-      });
-
-      // Check if token exists
-      if (!restrictedToken) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      // Check if token is for the correct team
-      if (restrictedToken.teamId !== teamId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      userId = restrictedToken.userId;
-    } else {
-      // Fall back to session auth
-      const session = await getServerSession(req, res, authOptions);
-      if (!session) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-      userId = (session.user as CustomUser).id;
+    const session = await getServerSession(req, res, authOptions);
+    if (!session) {
+      return res.status(401).json({ error: "Unauthorized" });
     }
+    const userId = (session.user as CustomUser).id;
 
     // Validate request body using Zod schema for security
     const validationResult = await documentUploadSchema.safeParseAsync(
@@ -440,26 +403,15 @@ export default async function handle(
             },
           },
         },
-        select: { plan: true, enableExcelAdvancedMode: true },
+        select: { id: true },
       });
 
       if (!team) {
         return res.status(404).end("Team not found");
       }
 
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. New document uploads are not available.",
-        });
-      }
-
-      // For link documents, storageType is optional but processDocument requires it
-      // Use VERCEL_BLOB as a placeholder (not actually used for links)
-      const finalStorageType =
-        storageType || (fileType === "link" ? "VERCEL_BLOB" : "VERCEL_BLOB");
+      // Link documents have no stored file; S3_PATH is a harmless default.
+      const finalStorageType = storageType ?? "S3_PATH";
 
       const document = await processDocument({
         documentData: {
@@ -470,14 +422,9 @@ export default async function handle(
           supportedFileType: fileType,
           contentType: contentType || null,
           fileSize,
-          enableExcelAdvancedMode:
-            fileType === "sheet" &&
-            team.enableExcelAdvancedMode &&
-            supportsAdvancedExcelMode(contentType),
         },
         teamId,
         userId,
-        teamPlan: team.plan,
         createLink,
         folderPathName,
       });

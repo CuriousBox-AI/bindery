@@ -8,21 +8,11 @@ import { fetcher } from "@/lib/utils";
 
 interface DocumentOverview {
   document: DocumentWithVersion & {
-    hasPageLinks: boolean;
     isEmpty: boolean;
     primaryVersion: any;
   };
-  limits: {
-    canAddLinks: boolean;
-    canAddDocuments: boolean;
-    canAddUsers: boolean;
-  };
   featureFlags: {
     annotations: boolean;
-  };
-  team: {
-    plan: string;
-    isTrial: boolean;
   };
   counts: {
     links: number;
@@ -65,9 +55,7 @@ export function useDocumentOverview() {
     data,
     document: data?.document,
     primaryVersion: data?.document?.primaryVersion,
-    limits: data?.limits,
     featureFlags: data?.featureFlags,
-    team: data?.team,
     counts: data?.counts,
     isEmpty: data?.document?.isEmpty || false,
     loading: !error && !data,

@@ -1,8 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { getLimits } from "@/ee/limits/server";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
@@ -50,7 +48,7 @@ export default async function handle(
           },
         },
       },
-      select: { plan: true },
+      select: { id: true },
     });
 
     if (!team) {
@@ -58,7 +56,7 @@ export default async function handle(
     }
 
     // Parallel fetch of core data
-    const [document, limits, featureFlags] = await Promise.all([
+    const [document, featureFlags] = await Promise.all([
       prisma.document.findUnique({
         where: {
           id: docId,
@@ -76,13 +74,10 @@ export default async function handle(
           numPages: true,
           ownerId: true,
           teamId: true,
-          agentsEnabled: true,
-          advancedExcelEnabled: true,
           downloadOnly: true,
           createdAt: true,
           updatedAt: true,
           folderId: true,
-          isExternalUpload: true,
           versions: {
             where: { isPrimary: true },
             orderBy: { createdAt: "desc" },
@@ -120,7 +115,6 @@ export default async function handle(
           },
         },
       }),
-      getLimits({ teamId, userId }),
       getFeatureFlags({ teamId }),
     ]);
 
@@ -135,41 +129,15 @@ export default async function handle(
     const hasLinks = document._count.links > 0;
     const hasViews = document._count.views > 0;
 
-    // Check for page links only if needed
-    let hasPageLinks = false;
-    if (primaryVersion && team.plan.includes("free")) {
-      const pageLinksCount = await prisma.documentPage.count({
-        where: {
-          versionId: primaryVersion.id,
-          pageLinks: {
-            not: Prisma.JsonNull,
-          },
-        },
-      });
-      hasPageLinks = pageLinksCount > 0;
-    }
-
     // Basic response for instant loading
     const response = {
       document: {
         ...serializeFileSize(document),
         primaryVersion: serializeFileSize(primaryVersion),
-        hasPageLinks,
         isEmpty: !hasLinks && !hasViews, // Flag for empty state optimization
-      },
-      limits: {
-        canAddLinks: limits?.links ? limits?.usage?.links < limits.links : true,
-        canAddDocuments: limits?.documents
-          ? limits?.usage?.documents < limits.documents
-          : true,
-        canAddUsers: limits?.users ? limits?.usage?.users < limits.users : true,
       },
       featureFlags: {
         annotations: featureFlags.annotations,
-      },
-      team: {
-        plan: team?.plan || "free",
-        isTrial: team?.plan.includes("drtrial") || false,
       },
       counts: {
         links: document._count.links,

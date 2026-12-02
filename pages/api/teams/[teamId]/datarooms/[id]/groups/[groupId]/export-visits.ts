@@ -5,7 +5,7 @@ import { getServerSession } from "next-auth/next";
 
 import prisma from "@/lib/prisma";
 import { jobStore } from "@/lib/redis-job-store";
-import { exportVisitsTask } from "@/lib/trigger/export-visits";
+import { enqueue } from "@/lib/jobs";
 import { CustomUser } from "@/lib/types";
 
 export default async function handler(
@@ -40,7 +40,7 @@ export default async function handler(
             },
           },
         },
-        select: { plan: true },
+        select: { id: true },
       });
 
       if (!team) {
@@ -100,17 +100,11 @@ export default async function handler(
           },
         },
       },
-      select: { plan: true },
+      select: { id: true },
     });
 
     if (!team) {
       return res.status(404).end("Team not found");
-    }
-
-    if (team.plan === "free") {
-      return res
-        .status(403)
-        .json({ message: "This feature is not available for your plan" });
     }
 
     // Fetching Dataroom based on dataroom.id
@@ -138,7 +132,8 @@ export default async function handler(
     });
 
     // Trigger the background task
-    const handle = await exportVisitsTask.trigger(
+    const queued = await enqueue(
+      "export-visits",
       {
         type: "dataroom",
         teamId,
@@ -147,15 +142,12 @@ export default async function handler(
         userId,
         exportId: exportJob.id,
       },
-      {
-        idempotencyKey: exportJob.id,
-        tags: [`team_${teamId}`, `user_${userId}`, `export_${exportJob.id}`],
-      },
+      { jobId: `export-${exportJob.id}`, attempts: 2 },
     );
 
-    // Update the job with the trigger run ID for cancellation
+    // Remember the queued job so the export can be cancelled
     const updatedJob = await jobStore.updateJob(exportJob.id, {
-      triggerRunId: handle.id,
+      queueJobRef: queued.ref,
     });
 
     return res.status(200).json({

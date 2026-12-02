@@ -19,7 +19,6 @@ model Link {
   linkType                   LinkType   @default(DOCUMENT_LINK) // This will store the type of the link
   url                        String?    @unique
   name                       String? // Link name
-  slug                       String? // Link slug for pretty URLs
   expiresAt                  DateTime? // Optional expiration date
   password                   String? // Optional password for link protection
   allowList                  String[] // Array of emails and domains allowed to view the document
@@ -30,16 +29,12 @@ model Link {
   isArchived                 Boolean    @default(false) // Indicates if the link is archived
   deletedAt                  DateTime? // Soft delete timestamp
   views                      View[]
-  domain                     Domain?    @relation(fields: [domainId], references: [id], onDelete: SetNull)
-  domainId                   String? // This can be nullable, representing links without custom domains
-  domainSlug                 String? // This will store the domain's slug even if the domain is deleted
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   enableNotification         Boolean?   @default(true) // Optional give user a option to pause/resume the notifications
   enableFeedback             Boolean?   @default(false) // Optional give user a option to enable the reactions toolbar
   enableQuestion             Boolean?   @default(false) // Optional give user a option to enable the question feedback
   enableScreenshotProtection Boolean?   @default(false) // Optional give user a option to enable the screenshot protection
-  enableConfidentialView     Boolean?   @default(false) // Optional give user a option to enable the confidential view
   feedback                   Feedback?
   enableAgreement            Boolean?   @default(false) // Optional give user a option to enable the terms and conditions
   agreement                  Agreement? @relation(fields: [agreementId], references: [id], onDelete: SetNull)
@@ -64,65 +59,30 @@ model Link {
   metaFavicon         String? // This will be the meta favicon of the link
   enableCustomMetatag Boolean? @default(false) // Optional give user a option to enable the custom metatag
 
-  // custom welcome message (overrides brand welcome message)
+  // custom welcome message
   welcomeMessage String? // Custom welcome message for this specific link
 
-  // conversation
-  enableConversation Boolean        @default(false) // Controls if conversations are allowed on this link
-  conversations      Conversation[]
-
-  // Buy-side Q&A: question assignments routed to this link
-  questionAssignments DataroomQuestionAssignment[]
-
-  // FAQ system
-  dataroomFaqItems DataroomFaqItem[]
-
-  // AI chats
-  enableAIAgents Boolean? @default(false) // Enable AI agents for this link
-  chats          Chat[]
-
-  // upload
-  enableUpload      Boolean? @default(false) // Optional give user a option to enable the upload document function
-  isFileRequestOnly Boolean? @default(false) // Optional give user a option to enable the file request only
-  /// Deprecated: replaced by `uploadFolderIds`. Retained in the DB only so old
-  /// rows can be inspected; no application code reads or writes this column.
-  uploadFolderId    String?
-  uploadFolderIds   String[] @default([]) // Allow-list of dataroom folder ids where visitors may upload. Empty = no restriction (visitor chooses).
-  enableIndexFile   Boolean? @default(false)
-
-  uploadedDocuments DocumentUpload[]
+  enableIndexFile Boolean? @default(false)
 
   teamId String?
   team   Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  brandId String?
-  brand   Brand?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
 
   ownerId String?
   owner   User?   @relation("LinkOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
   customFields CustomField[]
 
-  tags              TagItem[]
-  viewerInvitations ViewerInvitation[]
+  tags TagItem[]
 
   // visitor groups for allow-list
   visitorGroups LinkVisitorGroup[]
 
-  // request list (task system) — link-targeted assignments
-  taskAssignments TaskAssignment[]
-
-  // workflow entry link
-  workflow Workflow?
-
-  @@unique([domainSlug, slug])
   @@index([documentId])
   @@index([teamId])
   @@index([documentId, isArchived]) // Performance optimization for active links filtering
   @@index([permissionGroupId]) // Performance optimization for permission group queries
   @@index([deletedAt]) // Performance optimization for filtering deleted links
   @@index([ownerId]) // Performance optimization for link owner queries
-  @@index([brandId])
 }
 
 model LinkPreset {
@@ -148,7 +108,6 @@ model LinkPreset {
   denyList                   String[]
   expiresIn                  Int? // how many days from link creation until it expires in seconds
   enableScreenshotProtection Boolean?  @default(false)
-  enableConfidentialView     Boolean?  @default(false)
   expiresAt                  DateTime?
   enablePassword             Boolean?  @default(false)
   password                   String?
@@ -161,7 +120,7 @@ model LinkPreset {
   enableCustomFields Boolean? @default(false)
   customFields       Json? //[{type: "SHORT_TEXT", identifier: "name", label: "Name", required: true}]
 
-  showBanner Boolean? @default(false) // Optional give user a option to show the "Powered by Papermark" banner
+  showBanner Boolean? @default(false) // Optional give user a option to show the "Powered by Bindery" banner
 
   welcomeMessage String? // Custom welcome message for links created from this preset
 

@@ -12,9 +12,6 @@ model Document {
   teamId               String
   team                 Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
   ownerId              String? // This field holds the foreign key.
-  assistantEnabled     Boolean             @default(false) // This indicates if assistant is enabled for this document
-  advancedExcelEnabled Boolean             @default(false) // This indicates if advanced Excel is enabled for this document
-  agentsEnabled        Boolean             @default(false) // This indicates if AI agents are enabled for this document
   downloadOnly         Boolean             @default(false) // Indicates if the document is download only
   hiddenInAllDocuments Boolean             @default(false) // Indicates if the document is hidden from All Documents view
   createdAt            DateTime            @default(now())
@@ -22,19 +19,13 @@ model Document {
   links                Link[]
   views                View[]
   versions             DocumentVersion[]
-  chats                Chat[]
 
   folderId String? // Optional Folder ID for documents in folders
   folder   Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
-  datarooms      DataroomDocument[] // Datarooms associated with this document
-  tags           TagItem[]
-  annotations    DocumentAnnotation[] // Annotations for this document
-  redactionJobs  DocumentRedactionJob[] // Redaction jobs for this document
-
-  // upload external documents
-  uploadedDocument DocumentUpload[]
-  isExternalUpload Boolean          @default(false) // Indicates if the document is an external upload
+  datarooms   DataroomDocument[] // Datarooms associated with this document
+  tags        TagItem[]
+  annotations DocumentAnnotation[] // Annotations for this document
 
   @@index([ownerId])
   @@index([teamId])
@@ -61,7 +52,6 @@ model DocumentVersion {
   fileId            String? // This is the file ID of the OpenAI File API
   vectorStoreFileId String? // OpenAI vector store file ID for AI search
   pages             DocumentPage[]
-  redactionJobs     DocumentRedactionJob[] // Redaction jobs that target this version
   hasPages          Boolean             @default(false) // Indicates if the document has pages
   length            Int? // This is the length of the video in seconds
   createdAt         DateTime            @default(now())
@@ -116,64 +106,4 @@ model Folder {
   @@unique([teamId, path])
   @@index([parentId])
   @@index([teamId, hiddenInAllDocuments]) // Performance optimization for filtering hidden folders
-}
-
-model DocumentUpload {
-  id         String   @id @default(cuid())
-  documentId String
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  teamId     String
-  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  viewerId   String?
-  viewer     Viewer?  @relation(fields: [viewerId], references: [id], onDelete: SetNull)
-  viewId     String?
-  view       View?    @relation(fields: [viewId], references: [id], onDelete: SetNull)
-  linkId     String
-  link       Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
-
-  // Optional dataroom relations
-  dataroomId         String?
-  dataroom           Dataroom?         @relation(fields: [dataroomId], references: [id], onDelete: SetNull)
-  dataroomDocumentId String?
-  dataroomDocument   DataroomDocument? @relation(fields: [dataroomDocumentId], references: [id], onDelete: SetNull)
-
-  // Optional Request List task this upload fulfills. Set when a visitor uploads
-  // directly from an UPLOAD task card so admins can see the file on the request.
-  taskId String?
-  task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
-
-  // Additional metadata
-  originalFilename String?
-  fileSize         BigInt?
-  numPages         Int?
-  mimeType         String?
-  uploadedAt       DateTime @default(now())
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([documentId])
-  @@index([viewerId])
-  @@index([viewId])
-  @@index([linkId])
-  @@index([teamId])
-  @@index([dataroomId])
-  @@index([dataroomDocumentId])
-  @@index([taskId])
-}
-
-model PendingDocumentUpload {
-  id          String              @id @default(cuid())
-  uploadId    String              @unique
-  teamId      String
-  tokenId     String
-  key         String
-  contentType String
-  storageType DocumentStorageType @default(S3_PATH)
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  createdAt   DateTime            @default(now())
-
-  @@index([teamId, expiresAt])
-  @@index([tokenId, expiresAt])
 }

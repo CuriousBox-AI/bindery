@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { reportDeniedAccessAttempt } from "@/ee/features/access-notifications";
 import { ItemType, LinkAudienceType, LinkType } from "@prisma/client";
-import { ipAddress, waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth";
 
+import {
+  assertAgreementAccepted,
+  normalizeSignerEmail,
+  normalizeSignerName,
+  recordAgreementAcceptance,
+} from "@/lib/agreements/access";
 import { hashToken } from "@/lib/api/auth/token";
 import { authOptions } from "@/lib/auth/auth-options";
 import {
@@ -15,29 +19,14 @@ import {
 } from "@/lib/auth/dataroom-auth";
 import { verifyDataroomSession } from "@/lib/auth/dataroom-auth";
 import { PreviewSession, verifyPreviewSession } from "@/lib/auth/preview-auth";
-import { isEmbeddableUrl } from "@/lib/edge-config/embeddable-domains";
 import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verification";
 import { getFeatureFlags } from "@/lib/featureFlags";
-import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
-import {
-  notifyDataroomAccess,
-  notifyDocumentView,
-} from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
-import {
-  getSignedAgreementAccessCookieName,
-  parseSignedAgreementAccessToken,
-} from "@/lib/signing/access-token";
-import {
-  ensureAgreementResponseForAccess,
-  normalizeSignerEmail,
-  normalizeSignerName,
-} from "@/lib/signing/agreements";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
@@ -46,14 +35,15 @@ import {
   log,
   stripTrailingPasswordWhitespace,
 } from "@/lib/utils";
+import { waitUntil } from "@/lib/utils/background";
 import {
   extractEmailDomain,
   normalizeGroupDomain,
 } from "@/lib/utils/email-domain";
 import { generateOTP } from "@/lib/utils/generate-otp";
-import { LOCALHOST_IP } from "@/lib/utils/geo";
 import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
 import { resolveHtmlContentForRender } from "@/lib/utils/html-document";
+import { getRequestIp } from "@/lib/utils/ip";
 import { validateEmail } from "@/lib/utils/validate-email";
 
 export async function POST(request: NextRequest) {
@@ -91,28 +81,16 @@ export async function POST(request: NextRequest) {
       startPage?: number;
     };
 
-    const {
-      email,
-      password,
-      name,
-      agreementResponseId,
-      hasConfirmedAgreement,
-    } = data as {
+    const { email, password, name, hasConfirmedAgreement } = data as {
       email: string;
       password: string;
       name?: string;
-      agreementResponseId?: string;
       hasConfirmedAgreement?: boolean;
     };
 
     // Add customFields to the data extraction
     const { customFields } = data as {
       customFields?: { [key: string]: string };
-    };
-
-    // INFO: for using the advanced excel viewer
-    let { useAdvancedExcelViewer } = data as {
-      useAdvancedExcelViewer: boolean;
     };
 
     // previewToken is used to determine if the view is a preview and therefore should not be recorded
@@ -141,12 +119,9 @@ export async function POST(request: NextRequest) {
         enableNotification: true,
         emailAuthenticated: true,
         password: true,
-        domainSlug: true,
         isArchived: true,
         deletedAt: true,
         expiresAt: true,
-        slug: true,
-        domainId: true,
         linkType: true,
         allowList: true,
         denyList: true,
@@ -155,7 +130,6 @@ export async function POST(request: NextRequest) {
         agreement: {
           select: {
             id: true,
-            signingProvider: true,
             contentType: true,
             requireName: true,
           },
@@ -173,15 +147,10 @@ export async function POST(request: NextRequest) {
         permissionGroupId: true,
         audienceType: true,
         allowDownload: true,
-        enableConversation: true,
         teamId: true,
-        brandId: true,
         team: {
           select: {
-            plan: true,
             globalBlockList: true,
-            agentsEnabled: true,
-            pauseStartsAt: true,
           },
         },
         customFields: {
@@ -190,14 +159,9 @@ export async function POST(request: NextRequest) {
             label: true,
           },
         },
-        enableUpload: true,
-        uploadFolderIds: true,
         dataroom: {
           select: {
-            agentsEnabled: true,
-            isFrozen: true,
             name: true,
-            brandId: true,
           },
         },
         visitorGroups: {
@@ -234,13 +198,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { message: "Link has expired." },
         { status: 404 },
-      );
-    }
-
-    if (link.dataroom?.isFrozen) {
-      return NextResponse.json(
-        { message: "This data room has been closed." },
-        { status: 403 },
       );
     }
 
@@ -319,47 +276,8 @@ export async function POST(request: NextRequest) {
     let effectiveEmail = normalizeSignerEmail(email);
     let effectiveName = normalizeSignerName(name);
 
-    const signedAccessCookieValue =
-      link.enableAgreement && link.agreement
-        ? request.cookies.get(getSignedAgreementAccessCookieName(linkId))?.value
-        : undefined;
-    const signedAccessPayload = parseSignedAgreementAccessToken(
-      signedAccessCookieValue,
-    );
-    const cookieAgreementResponseId =
-      link.enableAgreement &&
-      link.agreement &&
-      signedAccessPayload &&
-      signedAccessPayload.linkId === linkId &&
-      signedAccessPayload.agreementId === link.agreement.id
-        ? signedAccessPayload.agreementResponseId
-        : null;
-
-    let verifiedAgreementResponse: Awaited<
-      ReturnType<typeof ensureAgreementResponseForAccess>
-    > | null = null;
-
     // If there is no session, then we need to check if the link is protected and enforce the checks
     if (!dataroomSession && !isPreview) {
-      if (cookieAgreementResponseId && link.enableAgreement && link.agreement) {
-        try {
-          verifiedAgreementResponse = await ensureAgreementResponseForAccess({
-            agreement: link.agreement,
-            linkId,
-            agreementResponseId: cookieAgreementResponseId,
-            skipSignerIdentityCheck: true,
-          });
-          effectiveEmail =
-            normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-            effectiveEmail;
-          effectiveName =
-            normalizeSignerName(verifiedAgreementResponse.signerName) ??
-            effectiveName;
-        } catch {
-          // Continue with the submitted identity; the agreement gate below will fail closed if needed.
-        }
-      }
-
       // Check if email is required for visiting the link
       if (link.emailProtected) {
         if (!effectiveEmail || effectiveEmail.trim() === "") {
@@ -421,43 +339,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (
-        link.enableAgreement &&
-        link.agreement &&
-        !verifiedAgreementResponse
-      ) {
-        const resolvedAgreementResponseId =
-          agreementResponseId ?? cookieAgreementResponseId ?? undefined;
-
-        const hasCookieIdentityProof =
-          !!cookieAgreementResponseId &&
-          (!agreementResponseId ||
-            agreementResponseId === cookieAgreementResponseId);
-
+      if (link.enableAgreement && link.agreement) {
         try {
-          verifiedAgreementResponse = await ensureAgreementResponseForAccess({
+          assertAgreementAccepted({
             agreement: link.agreement,
-            linkId,
-            agreementResponseId: resolvedAgreementResponseId,
             hasConfirmedAgreement,
-            signerEmail: effectiveEmail,
             signerName: effectiveName,
-            requireSignerEmail: link.emailProtected,
-            skipSignerIdentityCheck: hasCookieIdentityProof,
           });
-          effectiveEmail =
-            normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-            effectiveEmail;
-          effectiveName =
-            normalizeSignerName(verifiedAgreementResponse.signerName) ??
-            effectiveName;
         } catch (error) {
           return NextResponse.json(
             {
               message:
                 error instanceof Error
                   ? error.message
-                  : "Agreement signing is required.",
+                  : "Agreement to NDA is required.",
             },
             { status: 400 },
           );
@@ -503,14 +398,6 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        waitUntil(
-          reportDeniedAccessAttempt(
-            link,
-            effectiveEmail ?? "",
-            emailAccess.reason,
-          ),
-        );
-
         return NextResponse.json(
           {
             message:
@@ -535,9 +422,6 @@ export async function POST(request: NextRequest) {
           : false;
 
         if (!isMember && !hasDomainAccess) {
-          waitUntil(
-            reportDeniedAccessAttempt(link, effectiveEmail ?? "", "allow"),
-          );
           return NextResponse.json(
             { message: "Unauthorized access" },
             { status: 403 },
@@ -549,7 +433,7 @@ export async function POST(request: NextRequest) {
       // 1) email verification is required and
       // 2) code is not provided or token not provided
       if (link.emailAuthenticated && !code && !token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
 
         // Rate limit per email/link combination (1 per 30 seconds) to prevent OTP flooding
         const { success: emailLimitSuccess } = await ratelimit(1, "30 s").limit(
@@ -595,16 +479,7 @@ export async function POST(request: NextRequest) {
         });
 
         waitUntil(
-          sendOtpVerificationEmail(
-            effectiveEmail ?? "",
-            otpCode,
-            true,
-            link.teamId!,
-            {
-              linkBrandId: link.brandId,
-              dataroomBrandId: link.dataroom?.brandId,
-            },
-          ),
+          sendOtpVerificationEmail(effectiveEmail ?? "", otpCode, true),
         );
         return NextResponse.json(
           {
@@ -616,7 +491,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && code) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-otp:${ipAddressValue}`,
         );
@@ -685,7 +560,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getRequestIp(request);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-email:${ipAddressValue}`,
         );
@@ -735,34 +610,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (
-      !verifiedAgreementResponse &&
-      cookieAgreementResponseId &&
-      link.enableAgreement &&
-      link.agreement
-    ) {
-      try {
-        verifiedAgreementResponse = await ensureAgreementResponseForAccess({
-          agreement: link.agreement,
-          linkId,
-          agreementResponseId: cookieAgreementResponseId,
-          skipSignerIdentityCheck: true,
-        });
-        effectiveEmail =
-          normalizeSignerEmail(verifiedAgreementResponse.signerEmail) ??
-          effectiveEmail;
-        effectiveName =
-          normalizeSignerName(verifiedAgreementResponse.signerName) ??
-          effectiveName;
-      } catch {
-        // Existing dataroom sessions still grant access; ignore stale signed identity cookies.
-      }
-    }
-
-    const hasSignedAgreementIdentity = !!normalizeSignerEmail(
-      verifiedAgreementResponse?.signerEmail,
-    );
-
     let viewer: { id: string; email: string; verified: boolean } | null = null;
     if (!isPreview) {
       if (!dataroomSession) {
@@ -800,33 +647,6 @@ export async function POST(request: NextRequest) {
             select: { id: true, email: true, verified: true },
           });
         }
-
-        if (
-          hasSignedAgreementIdentity &&
-          effectiveEmail &&
-          (!viewer || viewer.email.toLowerCase() !== effectiveEmail)
-        ) {
-          viewer = await prisma.viewer.findUnique({
-            where: {
-              teamId_email: {
-                teamId: link.teamId!,
-                email: effectiveEmail,
-              },
-            },
-            select: { id: true, email: true, verified: true },
-          });
-
-          if (!viewer) {
-            viewer = await prisma.viewer.create({
-              data: {
-                email: effectiveEmail,
-                verified: isEmailVerified,
-                teamId: link.teamId!,
-              },
-              select: { id: true, email: true, verified: true },
-            });
-          }
-        }
       }
 
       if (viewer && !viewer.verified && isEmailVerified) {
@@ -837,31 +657,7 @@ export async function POST(request: NextRequest) {
         // Update the viewer object to reflect the new verified status
         viewer.verified = isEmailVerified;
       }
-
-      if (dataroomSession?.viewId && hasSignedAgreementIdentity && viewer) {
-        await prisma.view.updateMany({
-          where: {
-            id: dataroomSession.viewId,
-            linkId,
-            dataroomId: link.dataroomId,
-            viewType: "DATAROOM_VIEW",
-          },
-          data: {
-            viewerEmail: viewer.email,
-            viewerName: effectiveName ?? undefined,
-            viewerId: viewer.id,
-            verified: viewer.verified || isEmailVerified,
-          },
-        });
-      }
     }
-
-    const shouldRefreshDataroomSession = Boolean(
-      dataroomSession &&
-      hasSignedAgreementIdentity &&
-      viewer &&
-      dataroomSession.viewerId !== viewer.id,
-    );
 
     // Common fields for the view object shared between DATAROOM_VIEW and DOCUMENT_VIEW
     const viewFields = {
@@ -890,11 +686,6 @@ export async function POST(request: NextRequest) {
         }),
     };
 
-    const isPaused =
-      link.team?.pauseStartsAt && link.team?.pauseStartsAt <= new Date()
-        ? true
-        : false;
-
     // ** DATAROOM_VIEW **
     if (viewType === "DATAROOM_VIEW") {
       try {
@@ -907,14 +698,17 @@ export async function POST(request: NextRequest) {
               select: { id: true },
             });
 
-            if (verifiedAgreementResponse) {
-              await prisma.agreementResponse.update({
-                where: {
-                  id: verifiedAgreementResponse.id,
-                },
-                data: {
-                  viewId: newDataroomView.id,
-                },
+            if (
+              link.enableAgreement &&
+              link.agreement &&
+              hasConfirmedAgreement
+            ) {
+              await recordAgreementAcceptance({
+                agreementId: link.agreement.id,
+                linkId,
+                viewId: newDataroomView.id,
+                signerEmail: effectiveEmail,
+                signerName: effectiveName,
               });
             }
             console.timeEnd("create-view");
@@ -924,7 +718,7 @@ export async function POST(request: NextRequest) {
         // Send events in the background to avoid blocking the response
         if (newDataroomView) {
           waitUntil(
-            // Record link view in Tinybird
+            // Record link view in the analytics store
             recordLinkView({
               req: request,
               clickId: newId("linkView"),
@@ -933,61 +727,12 @@ export async function POST(request: NextRequest) {
               dataroomId: link.dataroomId!,
               teamId: link.teamId!,
               enableNotification: link.enableNotification,
-              isPaused,
             }),
           );
-
-          if (link.teamId && !isPreview) {
-            waitUntil(
-              (async () => {
-                try {
-                  await notifyDataroomAccess({
-                    teamId: link.teamId!,
-                    dataroomId: link.dataroomId!,
-                    linkId,
-                    viewerEmail: effectiveEmail ?? verifiedEmail ?? undefined,
-                    viewerId: viewer?.id,
-                    teamIsPaused: isPaused,
-                  });
-                } catch (error) {
-                  console.error("Error sending Slack notification:", error);
-                }
-              })(),
-            );
-          }
         }
 
         const dataroomViewId =
           newDataroomView?.id ?? dataroomSession?.viewId ?? undefined;
-
-        // Resolve the upload-destination allow-list so the visitor UI can
-        // surface exactly which folders they may target. Null/empty = no
-        // restriction (visitor may upload into any folder they're in).
-        let uploadFolderAllowList:
-          | { id: string; name: string; path: string }[]
-          | null = null;
-        if (link.enableUpload) {
-          const allowedIds = Array.isArray(link.uploadFolderIds)
-            ? link.uploadFolderIds.filter(
-                (id): id is string => typeof id === "string" && !!id,
-              )
-            : [];
-          if (allowedIds.length > 0) {
-            const folders = await prisma.dataroomFolder.findMany({
-              where: {
-                id: { in: allowedIds },
-                dataroomId: link.dataroomId!,
-              },
-              select: { id: true, name: true, path: true },
-            });
-            const byId = new Map(folders.map((f) => [f.id, f]));
-            uploadFolderAllowList = allowedIds
-              .map((id) => byId.get(id))
-              .filter(
-                (f): f is { id: string; name: string; path: string } => !!f,
-              );
-          }
-        }
 
         const returnObject = {
           message: "Dataroom View recorded",
@@ -998,19 +743,15 @@ export async function POST(request: NextRequest) {
           notionData: undefined,
           verificationToken: hashedVerificationToken,
           viewerId: viewer?.id,
-          conversationsEnabled: link.enableConversation,
-          enableVisitorUpload: link.enableUpload,
-          uploadFolderAllowList,
-          agentsEnabled: link.dataroom?.agentsEnabled ?? false,
           dataroomName: link.dataroom?.name,
           ...(isTeamMember && { isTeamMember: true }),
         };
 
         const response = NextResponse.json(returnObject, { status: 200 });
 
-        // Create or refresh the dataroom session token when the signed identity is canonical.
-        if ((!dataroomSession || shouldRefreshDataroomSession) && !isPreview) {
-          const sessionViewId = newDataroomView?.id ?? dataroomSession?.viewId;
+        // Create the dataroom session token for new visitors.
+        if (!dataroomSession && !isPreview) {
+          const sessionViewId = newDataroomView?.id;
 
           if (!sessionViewId) {
             return response;
@@ -1023,20 +764,15 @@ export async function POST(request: NextRequest) {
             link.dataroomId!,
             linkId,
             sessionViewId,
-            ipAddress(request) ?? LOCALHOST_IP,
+            getRequestIp(request),
             isEmailVerified,
             viewer?.id,
             fingerprint,
           );
 
-          let basePath = `/view/${linkId}`;
+          const basePath = `/view/${linkId}`;
           const cookieId = `pm_drs_${linkId}`;
-          let flagCookieId = `pm_drs_flag_${linkId}`;
-
-          if (link.domainId) {
-            basePath = `/${link.slug}`;
-            flagCookieId = `pm_drs_flag_${link.slug}`;
-          }
+          const flagCookieId = `pm_drs_flag_${linkId}`;
 
           response.cookies.set(cookieId, newDataroomSession?.token, {
             path: "/",
@@ -1148,48 +884,10 @@ export async function POST(request: NextRequest) {
           !dataroomDocumentPermission?.canView &&
           !dataroomDocumentPermission?.canDownload
         ) {
-          // Fallback: viewer-uploaded docs aren't tied to the link's
-          // permission group, so allow the original uploader through. Gated
-          // on a verified session (or NextAuth team-member preview) to
-          // prevent unverified callers from claiming an upload's viewerId.
-          const allowUploadFallback = isEmailVerified || isTeamMember;
-          const ownerViewerId = viewer?.id ?? dataroomSession?.viewerId;
-          const viewerUpload =
-            ownerViewerId || isTeamMember
-              ? await prisma.documentUpload.findFirst({
-                  where: {
-                    linkId,
-                    dataroomDocumentId: dataroomDocument.id,
-                    ...(ownerViewerId && !isTeamMember
-                      ? { viewerId: ownerViewerId }
-                      : {}),
-                  },
-                  select: { id: true },
-                })
-              : null;
-
-          if (!viewerUpload) {
-            return NextResponse.json(
-              { message: "Unauthorized access." },
-              { status: 403 },
-            );
-          }
-
-          if (!allowUploadFallback) {
-            // Trigger inline OTP re-auth. Echoing the email back is safe
-            // here — the caller supplied it on the access form.
-            return NextResponse.json(
-              {
-                message: "Email verification required to access your upload.",
-                requiresVerification: "viewer-upload",
-                email: viewer?.email ?? null,
-              },
-              { status: 401 },
-            );
-          }
-
-          // Per-link `allowDownload` still gates the download UI downstream.
-          dataroomDocumentPermission = { canView: true, canDownload: true };
+          return NextResponse.json(
+            { message: "Unauthorized access." },
+            { status: 403 },
+          );
         }
       }
 
@@ -1206,19 +904,18 @@ export async function POST(request: NextRequest) {
             select: { id: true },
           });
 
-          if (verifiedAgreementResponse) {
-            await prisma.agreementResponse.update({
-              where: {
-                id: verifiedAgreementResponse.id,
-              },
-              data: {
-                viewId: dataroomView.id,
-              },
+          if (link.enableAgreement && link.agreement && hasConfirmedAgreement) {
+            await recordAgreementAcceptance({
+              agreementId: link.agreement.id,
+              linkId,
+              viewId: dataroomView.id,
+              signerEmail: effectiveEmail,
+              signerName: effectiveName,
             });
           }
 
           waitUntil(
-            // Record link view in Tinybird
+            // Record link view in the analytics store
             recordLinkView({
               req: request,
               clickId: newId("linkView"),
@@ -1227,7 +924,6 @@ export async function POST(request: NextRequest) {
               dataroomId: link.dataroomId!,
               teamId: link.teamId!,
               enableNotification: link.enableNotification,
-              isPaused,
             }),
           );
         }
@@ -1244,26 +940,6 @@ export async function POST(request: NextRequest) {
           select: { id: true },
         });
         console.timeEnd("create-view");
-        // Only send Slack notifications for non-preview views
-        if (link.teamId && !isPreview) {
-          waitUntil(
-            (async () => {
-              try {
-                await notifyDocumentView({
-                  teamId: link.teamId!,
-                  documentId: resolvedDocumentId,
-                  dataroomId: link.dataroomId!,
-                  linkId,
-                  viewerEmail: effectiveEmail ?? verifiedEmail ?? undefined,
-                  viewerId: viewer?.id,
-                  teamIsPaused: isPaused,
-                });
-              } catch (error) {
-                console.error("Error sending Slack notification:", error);
-              }
-            })(),
-          );
-        }
       }
 
       // if document version has pages, then return pages
@@ -1283,8 +959,8 @@ export async function POST(request: NextRequest) {
             file: true,
             storageType: true,
             pageNumber: true,
-            embeddedLinks: !link.team?.plan.includes("free"),
-            pageLinks: !link.team?.plan.includes("free"),
+            embeddedLinks: true,
+            pageLinks: true,
             metadata: true,
           },
         });
@@ -1351,26 +1027,12 @@ export async function POST(request: NextRequest) {
         }
         // For link documents, the file is already a URL, no processing needed
         if (documentVersion.type === "sheet") {
-          const document = await prisma.document.findUnique({
-            where: { id: resolvedDocumentId },
-            select: { advancedExcelEnabled: true },
+          const fileUrl = await getFile({
+            data: documentVersion.file,
+            type: documentVersion.storageType,
           });
-          useAdvancedExcelViewer = document?.advancedExcelEnabled ?? false;
 
-          if (useAdvancedExcelViewer) {
-            documentVersion.file = await getAdvancedExcelFileUrl({
-              file: documentVersion.file,
-              storageType: documentVersion.storageType,
-            });
-          } else {
-            const fileUrl = await getFile({
-              data: documentVersion.file,
-              type: documentVersion.storageType,
-            });
-
-            const data = await parseSheet({ fileUrl });
-            sheetData = data;
-          }
+          sheetData = await parseSheet({ fileUrl });
         }
 
         if (documentVersion.type === "html") {
@@ -1415,31 +1077,23 @@ export async function POST(request: NextRequest) {
         canDownload = dataroomDocumentPermission?.canDownload ?? false;
       }
 
-      const isLinkType = documentVersion?.type === "link";
-      const isEmbeddable = isLinkType
-        ? await isEmbeddableUrl(documentVersion?.file)
-        : false;
-
       const returnObject = {
         message: "View recorded",
         viewId: !isPreview && newView ? newView.id : undefined,
         isPreview: isPreview ? true : undefined,
         file:
-          (documentVersion &&
-            (documentVersion.type === "pdf" ||
-              documentVersion.type === "image" ||
-              documentVersion.type === "zip" ||
-              documentVersion.type === "video" ||
-              documentVersion.type === "link")) ||
-          (documentVersion && useAdvancedExcelViewer)
+          documentVersion &&
+          (documentVersion.type === "pdf" ||
+            documentVersion.type === "image" ||
+            documentVersion.type === "zip" ||
+            documentVersion.type === "video" ||
+            documentVersion.type === "link")
             ? documentVersion.file
             : undefined,
         pages: documentPages ? documentPages : undefined,
         notionData: undefined,
         sheetData:
-          documentVersion &&
-          documentVersion.type === "sheet" &&
-          !useAdvancedExcelViewer
+          documentVersion && documentVersion.type === "sheet"
             ? sheetData
             : undefined,
         htmlContent:
@@ -1461,28 +1115,19 @@ export async function POST(request: NextRequest) {
           WatermarkConfigSchema.parse(link.watermarkConfig).text.includes(
             "{{ipAddress}}",
           )
-            ? (ipAddress(request) ?? LOCALHOST_IP)
-            : undefined,
-        useAdvancedExcelViewer:
-          documentVersion &&
-          documentVersion.type === "sheet" &&
-          useAdvancedExcelViewer
-            ? useAdvancedExcelViewer
+            ? getRequestIp(request)
             : undefined,
         canDownload: canDownload,
         viewerId: viewer?.id,
-        conversationsEnabled: link.enableConversation,
-        agentsEnabled: link.dataroom?.agentsEnabled ?? false,
         dataroomName: link.dataroom?.name,
         ...(isTeamMember && { isTeamMember: true }),
-        ...(isEmbeddable && { isEmbeddable: true }),
       };
 
       const response = NextResponse.json(returnObject, { status: 200 });
 
-      // Create or refresh the dataroom session token when the signed identity is canonical.
-      if ((!dataroomSession || shouldRefreshDataroomSession) && !isPreview) {
-        const sessionViewId = dataroomView?.id ?? dataroomSession?.viewId;
+      // Create the dataroom session token for new visitors.
+      if (!dataroomSession && !isPreview) {
+        const sessionViewId = dataroomView?.id;
 
         if (!sessionViewId) {
           return response;
@@ -1495,19 +1140,15 @@ export async function POST(request: NextRequest) {
           link.dataroomId!,
           linkId,
           sessionViewId,
-          ipAddress(request) ?? LOCALHOST_IP,
+          getRequestIp(request),
           isEmailVerified,
           viewer?.id,
           fingerprint,
         );
 
-        let basePath = `/view/${linkId}`;
+        const basePath = `/view/${linkId}`;
         const cookieId = `pm_drs_${linkId}`;
-        let flagCookieId = `pm_drs_flag_${linkId}`;
-        if (link.domainId) {
-          basePath = `/${link.slug}`;
-          flagCookieId = `pm_drs_flag_${link.slug}`;
-        }
+        const flagCookieId = `pm_drs_flag_${linkId}`;
 
         response.cookies.set(cookieId, newDataroomSession?.token, {
           path: "/",

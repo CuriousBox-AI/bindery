@@ -267,12 +267,6 @@ export default function DataroomDocumentCard({
                     <p className="truncate">{`${dataroomDocument.document._count.versions} Versions`}</p>
                   </>
                 ) : null}
-                {dataroomDocument.document.isExternalUpload ? (
-                  <>
-                    <p>•</p>
-                    <p className="truncate">Added by external collaborator</p>
-                  </>
-                ) : null}
               </div>
             </div>
           </div>
@@ -300,9 +294,6 @@ export default function DataroomDocumentCard({
                 type: dataroomDocument.document.type,
                 numPages: null,
               }}
-              advancedExcelEnabled={
-                dataroomDocument.document.advancedExcelEnabled
-              }
               variant="outline"
               size="icon"
               className="z-10 h-8 w-8 shrink-0 border-gray-200 bg-transparent hover:bg-gray-200 dark:border-gray-700 hover:dark:bg-gray-700 lg:h-9 lg:w-9"

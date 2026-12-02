@@ -96,12 +96,6 @@ export default async function handle(
         data.requireName = requireName;
       }
       if (typeof content === "string") {
-        if (existing.contentType === "SIGNING") {
-          return res.status(400).json({
-            error:
-              "Signing agreement content is managed through the signing template and cannot be edited here.",
-          });
-        }
         data.content =
           existing.contentType === "LINK"
             ? content.trim()

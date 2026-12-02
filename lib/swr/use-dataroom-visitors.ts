@@ -19,7 +19,6 @@ export type DataroomVisitor = {
   isDomain: boolean;
   status: VisitorStatus;
   invitedAt: Date | null;
-  invitationStatus: string | null;
   accessSources: VisitorAccessSource[];
   createdAt: Date | null;
   updatedAt: Date | null;

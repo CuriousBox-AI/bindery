@@ -3,9 +3,9 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { getVideoEventsByView } from "@/lib/analytics-store";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
-import { getVideoEventsByView } from "@/lib/tinybird/pipes";
 import { CustomUser } from "@/lib/types";
 import {
   countablePlaybackEvents,

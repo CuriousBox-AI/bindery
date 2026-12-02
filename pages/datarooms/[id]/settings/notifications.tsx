@@ -23,10 +23,8 @@ export default function Notifications() {
           <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
             Configure email notifications for your data room.
             <BadgeTooltip
-              linkText="Learn more"
               content="Manage email notification settings."
               key="notifications"
-              link="https://www.papermark.com/help/article/email-notifications"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

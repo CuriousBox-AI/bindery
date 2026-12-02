@@ -3,8 +3,8 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
-import { runs } from "@trigger.dev/sdk";
-
+import { presignGetUrl } from "@/lib/files/presign";
+import { cancelJob } from "@/lib/jobs";
 import { jobStore } from "@/lib/redis-job-store";
 import { CustomUser } from "@/lib/types";
 
@@ -43,8 +43,11 @@ export default async function handler(
         exportJob.status === "COMPLETED" &&
         exportJob.result
       ) {
-        // Redirect directly to the blob URL
-        return res.redirect(302, exportJob.result);
+        // Legacy rows stored an absolute URL; new ones store a storage key.
+        const url = exportJob.result.startsWith("http")
+          ? exportJob.result
+          : await presignGetUrl(exportJob.result, { expiresIn: 5 * 60 * 1000 });
+        return res.redirect(302, url);
       }
 
       // Return job status
@@ -87,14 +90,13 @@ export default async function handler(
         });
       }
 
-      // Cancel the trigger run if we have the run ID
-      if (exportJob.triggerRunId) {
+      // Drop the queued job if it hasn't started yet
+      if (exportJob.queueJobRef) {
         try {
-          
-          await runs.cancel(exportJob.triggerRunId);
+          await cancelJob(exportJob.queueJobRef);
         } catch (error) {
-          console.error("Failed to cancel trigger run:", error);
-          // Continue with local cancellation even if trigger cancellation fails
+          console.error("Failed to cancel export job:", error);
+          // Continue with local cancellation
         }
       }
 

@@ -1,6 +1,5 @@
 import { GetServerSidePropsContext, InferGetServerSidePropsType } from "next";
 import Head from "next/head";
-import Image from "next/image";
 
 import { useCallback, useState } from "react";
 
@@ -14,13 +13,11 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 
-import PapermarkLogo from "@/public/_static/papermark-logo.svg";
-
-import { Button } from "@/components/ui/button";
-
 import prisma from "@/lib/prisma";
 import { verifyUnsubscribeToken } from "@/lib/utils/unsubscribe";
 import { ZViewerNotificationPreferencesSchema } from "@/lib/zod/schemas/notifications";
+
+import { Button } from "@/components/ui/button";
 
 type FrequencyOption = "instant" | "daily" | "weekly" | "disabled";
 
@@ -168,22 +165,13 @@ export default function NotificationPreferencesPage({
   return (
     <>
       <Head>
-        <title>Notification Preferences | Papermark</title>
+        <title>Notification Preferences | Bindery</title>
       </Head>
       <div className="flex min-h-screen flex-col bg-gray-50">
         <header className="px-6 py-5">
-          <a
-            href="https://www.papermark.com"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              src={PapermarkLogo}
-              width={119}
-              height={32}
-              alt="Papermark"
-            />
-          </a>
+          <span className="text-xl font-bold tracking-tighter text-foreground">
+            Bindery
+          </span>
         </header>
 
         <div className="flex flex-1 items-start justify-center px-4 pt-[calc(10vh)]">
@@ -317,18 +305,6 @@ export default function NotificationPreferencesPage({
                 )}
               </div>
             </div>
-
-            <p className="mt-4 text-center text-xs text-muted-foreground/60">
-              Powered by{" "}
-              <a
-                href="https://www.papermark.com"
-                className="underline underline-offset-2 transition-colors hover:text-muted-foreground"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Papermark
-              </a>
-            </p>
           </motion.div>
         </div>
       </div>

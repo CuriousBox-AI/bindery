@@ -3,14 +3,17 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import {
+  getDataroomViewDocumentStats,
+  getViewPageDuration,
+} from "@/lib/analytics-store";
+import { getVideoEventsByDocument } from "@/lib/analytics-store";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { getDataroomViewDocumentStats, getViewPageDuration } from "@/lib/tinybird";
-import { getVideoEventsByDocument } from "@/lib/tinybird/pipes";
 import { CustomUser } from "@/lib/types";
 import {
-  countablePlaybackEvents,
   completionRate,
+  countablePlaybackEvents,
   eventsForView,
   resolveVideoLength,
   watchTimeSeconds,
@@ -146,7 +149,7 @@ export default async function handle(
         ),
       ];
 
-      const [tinybirdStats, videoEventsByDocument] = await Promise.all([
+      const [pageStats, videoEventsByDocument] = await Promise.all([
         getDataroomViewDocumentStats({ viewIds }),
         Promise.all(
           videoDocumentIds.map(async (id) => {
@@ -159,7 +162,7 @@ export default async function handle(
       ]);
 
       const statsMap = new Map(
-        tinybirdStats.data.map((s) => [`${s.viewId}:${s.documentId}`, s]),
+        pageStats.data.map((s) => [`${s.viewId}:${s.documentId}`, s]),
       );
       const videoEvents = new Map(videoEventsByDocument);
 

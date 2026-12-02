@@ -1,16 +1,9 @@
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { usePlan } from "@/lib/swr/use-billing";
-
 /**
- * Admin-side gate for showing hierarchical index prefixes.
- * Mirrors the viewer rule in `lib/featureFlags/dataroom-index-viewer.ts` and
- * the API gate in `pages/api/teams/[teamId]/datarooms/[id]/calculate-indexes.ts`:
- * Edge Config `dataroomIndex` flag OR Datarooms-Plus tier (incl. premium/unlimited).
+ * Hierarchical index prefixes (e.g. "1.2 Contracts") are always available in
+ * a self-hosted install; they only appear once indexes have been calculated.
  */
 export function useDataroomIndexDisplayEnabled(): boolean {
-  const { isFeatureEnabled } = useFeatureFlags();
-  const { isDataroomsPlus } = usePlan();
-  return isFeatureEnabled("dataroomIndex") || isDataroomsPlus;
+  return true;
 }
 
 export function useHierarchicalDisplayName(

@@ -1,6 +1,6 @@
 import ConfirmEmailChange from "@/components/emails/verification-email-change";
 
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 export const sendEmailChangeVerificationRequestEmail = async (params: {
   email: string;
@@ -18,10 +18,8 @@ export const sendEmailChangeVerificationRequestEmail = async (params: {
   try {
     await sendEmail({
       to: email,
-      system: true,
-      subject: "Confirm your email address change for Papermark!",
+      subject: "Confirm your email address change for Bindery!",
       react: emailTemplate,
-      test: process.env.NODE_ENV === "development",
     });
   } catch (e) {
     console.error(e);

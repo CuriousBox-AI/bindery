@@ -82,3 +82,8 @@ _public/
 
 .opencode
 plans/
+# typescript
+*.tsbuildinfo
+
+# local agent state
+.claude/

@@ -1,4 +1,4 @@
-import { Brand, CustomField, DataroomBrand } from "@prisma/client";
+import { CustomField } from "@prisma/client";
 import { E164Number } from "libphonenumber-js";
 import { useTranslation } from "react-i18next";
 
@@ -8,18 +8,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Textarea } from "@/components/ui/textarea";
+
 import { useAccessFormTheme } from "./access-form-theme";
 
 export default function CustomFieldsSection({
   fields,
   data,
   setData,
-  brand,
 }: {
   fields: Partial<CustomField>[];
   data: { [key: string]: string };
   setData: (data: { [key: string]: string }) => void;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
 }) {
   const theme = useAccessFormTheme();
   const { t } = useTranslation("access-form");
@@ -97,7 +96,8 @@ export default function CustomFieldsSection({
                   handlePhoneChange(phoneValue, field.identifier!)
                 }
                 placeholder={
-                  field.placeholder || t("fields.phone.placeholderDefault", "+1 123 456 7890")
+                  field.placeholder ||
+                  t("fields.phone.placeholderDefault", "+1 123 456 7890")
                 }
                 defaultCountry="US"
                 disabled={field.disabled}
@@ -131,7 +131,10 @@ export default function CustomFieldsSection({
                     onInvalid={(e) => {
                       if (field.type === "URL") {
                         e.currentTarget.setCustomValidity(
-                          t("fields.url.errorInvalid", "Please enter a valid URL starting with https://"),
+                          t(
+                            "fields.url.errorInvalid",
+                            "Please enter a valid URL starting with https://",
+                          ),
                         );
                       }
                     }}
@@ -149,8 +152,7 @@ export default function CustomFieldsSection({
                       {
                         backgroundColor: theme.controlBgColor,
                         borderColor: theme.controlBorderColor,
-                        "--access-placeholder":
-                          theme.controlPlaceholderColor,
+                        "--access-placeholder": theme.controlPlaceholderColor,
                         "--access-input-focus": theme.controlBorderStrongColor,
                         color: theme.textColor,
                       } as React.CSSProperties

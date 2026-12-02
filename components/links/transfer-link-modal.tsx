@@ -1,3 +1,5 @@
+import { useRouter } from "next/router";
+
 import {
   Dispatch,
   SetStateAction,
@@ -7,10 +9,8 @@ import {
   useState,
 } from "react";
 
-import { useRouter } from "next/router";
-
 import { useTeam } from "@/context/team-context";
-import { FileTextIcon, ServerIcon, SnowflakeIcon } from "lucide-react";
+import { FileTextIcon, ServerIcon } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
 import useSWR from "swr";
@@ -103,7 +103,6 @@ function TransferLinkModal({
         value: room.id,
         searchableText: room.name,
         meta: {
-          isFrozen: room.isFrozen,
           isCurrent: room.id === currentTargetId,
         },
       }))
@@ -193,14 +192,16 @@ function TransferLinkModal({
   const viewCount = link._count?.views ?? 0;
 
   return (
-    <Dialog open={showTransferLinkModal} onOpenChange={setShowTransferLinkModal}>
+    <Dialog
+      open={showTransferLinkModal}
+      onOpenChange={setShowTransferLinkModal}
+    >
       <DialogContent className="max-w-[90vw] sm:max-w-[480px]">
         <DialogHeader className="text-start">
           <DialogTitle>Transfer link</DialogTitle>
           <DialogDescription>
-            Move{" "}
-            <span className="font-medium text-foreground">{linkName}</span> to a
-            different document or data room. The link URL stays the same.
+            Move <span className="font-medium text-foreground">{linkName}</span>{" "}
+            to a different document or data room. The link URL stays the same.
           </DialogDescription>
         </DialogHeader>
 
@@ -232,9 +233,7 @@ function TransferLinkModal({
             onValueChange={setSelectedTarget}
             loading={optionsLoading}
             placeholder={
-              isDocumentDestination
-                ? "Select a document"
-                : "Select a data room"
+              isDocumentDestination ? "Select a document" : "Select a data room"
             }
             searchPlaceholder={
               isDocumentDestination
@@ -255,13 +254,9 @@ function TransferLinkModal({
             }
             renderOption={(option) => (
               <span className="flex w-full items-center gap-1.5">
-                {option.meta?.isFrozen ? (
-                  <SnowflakeIcon className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                ) : null}
                 <span className="truncate">
                   {option.label}
                   {option.meta?.isCurrent ? " (current)" : ""}
-                  {option.meta?.isFrozen ? " (frozen)" : ""}
                 </span>
               </span>
             )}

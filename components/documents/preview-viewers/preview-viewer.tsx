@@ -3,7 +3,6 @@ import { useTeam } from "@/context/team-context";
 import { DocumentPreviewData } from "@/lib/types/document-preview";
 import { HTML_DOCUMENT_IFRAME_SANDBOX } from "@/lib/utils/html-document";
 
-import { PreviewExcelViewer } from "./preview-excel-viewer";
 import { PreviewImageViewer } from "./preview-image-viewer";
 import { PreviewPagesViewer } from "./preview-pages-viewer";
 
@@ -44,24 +43,13 @@ export function PreviewViewer({
       );
     }
 
-    // Excel/CSV files with advanced mode
-    if (
-      documentData.fileType === "sheet" &&
-      documentData.advancedExcelEnabled &&
-      documentData.file
-    ) {
-      return (
-        <PreviewExcelViewer documentData={documentData} onClose={onClose} />
-      );
-    }
-
-    // Excel/CSV files without advanced mode
+    // Spreadsheets have no owner-side preview
     if (documentData.fileType === "sheet") {
       return (
         <div className="flex h-full w-full items-center justify-center">
           <div className="text-center">
             <p className="text-gray-400">
-              Enable advanced Excel mode to preview this document.
+              Preview is not available for spreadsheets.
             </p>
           </div>
         </div>

@@ -4,7 +4,6 @@ import { getServerSession } from "next-auth/next";
 
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { getFeatureFlags } from "@/lib/featureFlags";
-import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import prisma from "@/lib/prisma";
@@ -109,7 +108,6 @@ export default async function handle(
       fileType: primaryVersion.type,
       isVertical: primaryVersion.isVertical,
       numPages: primaryVersion.numPages,
-      advancedExcelEnabled: document.advancedExcelEnabled,
       pages: undefined as any,
       file: undefined as string | undefined,
       sheetData: undefined as any,
@@ -147,16 +145,7 @@ export default async function handle(
       });
       returnData.numPages = 1;
     } else if (primaryVersion.type === "sheet") {
-      if (document.advancedExcelEnabled) {
-        // Advanced Excel mode: use Office Online viewer URL
-        returnData.file = await getAdvancedExcelFileUrl({
-          file: primaryVersion.file,
-          storageType: primaryVersion.storageType,
-        });
-        returnData.numPages = 1;
-      }
-      // Non-advanced sheets: return 200 with advancedExcelEnabled=false so
-      // PreviewViewer renders its inline fallback instead of showing an error.
+      // Spreadsheets have no owner-side preview; PreviewViewer shows a notice.
     } else if (primaryVersion.type === "html") {
       const featureFlags = await getFeatureFlags({ teamId });
       if (!featureFlags.htmlDocuments) {

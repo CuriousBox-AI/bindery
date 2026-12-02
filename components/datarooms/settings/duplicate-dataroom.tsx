@@ -2,12 +2,9 @@ import { useRouter } from "next/router";
 
 import { useState } from "react";
 
-import { useLimits } from "@/ee/limits/swr-handler";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,9 +15,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-import { usePlan } from "@/lib/swr/use-billing";
-import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
-
 export default function DuplicateDataroom({
   dataroomId,
   teamId,
@@ -30,19 +24,6 @@ export default function DuplicateDataroom({
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState<boolean>(false);
-  const [planModalOpen, setPlanModalOpen] = useState<boolean>(false);
-  const { limits } = useLimits();
-  const { isBusiness, isDatarooms, isDataroomsPlus, isTrial } = usePlan();
-  const { datarooms: dataRooms } = useDataroomsSimple();
-  const numDatarooms = dataRooms?.length ?? 0;
-  const limitDatarooms = limits?.datarooms ?? 1;
-
-  const isTrialDatarooms = isTrial;
-  const canCreateUnlimitedDatarooms =
-    isDatarooms ||
-    isDataroomsPlus ||
-    (isBusiness && numDatarooms < limitDatarooms);
-
   const handleDuplicateDataroom = async (
     e: React.MouseEvent<HTMLButtonElement>,
   ) => {
@@ -91,29 +72,6 @@ export default function DuplicateDataroom({
     }
   };
 
-  const ButtonList = () => {
-    if (
-      (isBusiness && !canCreateUnlimitedDatarooms) ||
-      (isTrialDatarooms &&
-        dataRooms &&
-        !isBusiness &&
-        !isDatarooms &&
-        !isDataroomsPlus)
-    ) {
-      return (
-        <Button onClick={(e) => setPlanModalOpen(true)} loading={loading}>
-          Upgrade to Duplicate Datarooms
-        </Button>
-      );
-    } else {
-      return (
-        <Button onClick={(e) => handleDuplicateDataroom(e)} loading={loading}>
-          Duplicate Dataroom
-        </Button>
-      );
-    }
-  };
-
   return (
     <div className="rounded-lg">
       <Card className="bg-transparent">
@@ -126,17 +84,16 @@ export default function DuplicateDataroom({
         </CardHeader>
         <CardContent></CardContent>
         <CardFooter className="flex items-center justify-end rounded-b-lg border-t px-6 py-3">
-          <div className="shrink-0">{ButtonList()}</div>
+          <div className="shrink-0">
+            <Button
+              onClick={(e) => handleDuplicateDataroom(e)}
+              loading={loading}
+            >
+              Duplicate Dataroom
+            </Button>
+          </div>
         </CardFooter>
       </Card>
-      {planModalOpen ? (
-        <UpgradePlanModal
-          clickedPlan={PlanEnum.DataRooms}
-          trigger="datarooms"
-          open={planModalOpen}
-          setOpen={setPlanModalOpen}
-        />
-      ) : null}
     </div>
   );
 }

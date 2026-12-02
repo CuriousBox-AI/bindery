@@ -6,7 +6,6 @@ import {
   DataroomIndexSource,
   generateDataroomIndex,
 } from "@/lib/dataroom/index-generator";
-import { resolveDataroomIndexEnabledForViewer } from "@/lib/featureFlags/dataroom-index-viewer";
 import prisma from "@/lib/prisma";
 import { IndexFileFormat } from "@/lib/types/index-file";
 
@@ -51,15 +50,12 @@ export default async function handle(
             linkType: true,
             url: true,
             name: true,
-            slug: true,
             expiresAt: true,
             createdAt: true,
             updatedAt: true,
             teamId: true,
             isArchived: true,
             deletedAt: true,
-            domainId: true,
-            domainSlug: true,
             groupId: true,
             permissionGroupId: true,
             enableIndexFile: true,
@@ -68,7 +64,6 @@ export default async function handle(
                 id: true,
                 name: true,
                 teamId: true,
-                team: { select: { plan: true } },
                 documents: {
                   include: {
                     document: {
@@ -214,20 +209,13 @@ export default async function handle(
       },
     };
 
-    const showHierarchicalIndex = await resolveDataroomIndexEnabledForViewer({
-      teamId: link.dataroom.teamId,
-      teamPlan: link.dataroom.team.plan,
-    });
-
     // Generate the index file using the appropriate generator
     const { data, filename, mimeType } = await generateDataroomIndex(
       linkWithDataroom,
       {
         format,
-        baseUrl: link.domainId
-          ? `${link.domainSlug}/${link.slug}`
-          : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`,
-        showHierarchicalIndex,
+        baseUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`,
+        showHierarchicalIndex: true,
       },
     );
 

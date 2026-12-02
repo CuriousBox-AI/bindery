@@ -5,31 +5,22 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import { useRequestListFeatureEnabled } from "@/ee/features/request-lists/lib/use-request-list-feature";
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
   BarChart3Icon,
-  BrushIcon,
   ChevronDownIcon,
   CogIcon,
   ContactIcon,
   HouseIcon,
   LinkIcon,
-  ListChecksIcon,
   LogsIcon,
-  MessagesSquareIcon,
   ServerIcon,
   ShieldCheckIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
 
-import { usePlan } from "@/lib/swr/use-billing";
-import { useDataroom } from "@/lib/swr/use-dataroom";
-import useLimits from "@/lib/swr/use-limits";
 import { cn } from "@/lib/utils";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { DataroomLinkSheet } from "@/components/links/link-sheet/dataroom-link-sheet";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -57,10 +48,6 @@ export function MobileDataroomMoreMenu({
   dataroomId,
 }: MobileDataroomMoreMenuProps) {
   const router = useRouter();
-  const { isTrial } = usePlan();
-  const { limits } = useLimits();
-  const { dataroom } = useDataroom(dataroomId);
-  const isRequestListFeatureEnabled = useRequestListFeatureEnabled();
   const [settingsExpanded, setSettingsExpanded] = useState(() =>
     router.pathname.includes("/settings"),
   );
@@ -118,7 +105,7 @@ export function MobileDataroomMoreMenu({
   return (
     <>
       {open ? (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] [-webkit-tap-highlight-color:transparent] touch-manipulation md:hidden">
+        <div className="fixed inset-0 z-50 flex touch-manipulation flex-col bg-background pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)] [-webkit-tap-highlight-color:transparent] md:hidden">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
             <span className="text-lg font-semibold">More</span>
             <button
@@ -250,41 +237,6 @@ export function MobileDataroomMoreMenu({
 
               <Separator className="my-3" />
 
-              {!limits?.conversationsInDataroom ? (
-                <UpgradePlanModal
-                  clickedPlan={PlanEnum.DataRoomsPlus}
-                  trigger="mobile_dataroom_more_qa"
-                  highlightItem={["qa"]}
-                >
-                  <button type="button" className={rowClass(false)}>
-                    <MessagesSquareIcon className="h-5 w-5" />
-                    Q&A
-                  </button>
-                </UpgradePlanModal>
-              ) : (
-                <Link
-                  href={`${base}/conversations`}
-                  onClick={onClose}
-                  className={rowClass(
-                    router.pathname.includes("conversations"),
-                  )}
-                >
-                  <MessagesSquareIcon className="h-5 w-5" />
-                  Q&A
-                </Link>
-              )}
-
-              {isRequestListFeatureEnabled && dataroom?.requestListEnabled ? (
-                <Link
-                  href={`${base}/tasks`}
-                  onClick={onClose}
-                  className={rowClass(router.pathname.includes("/tasks"))}
-                >
-                  <ListChecksIcon className="h-5 w-5" />
-                  Request List
-                </Link>
-              ) : null}
-
               <Link
                 href={`${base}/users`}
                 onClick={onClose}
@@ -292,15 +244,6 @@ export function MobileDataroomMoreMenu({
               >
                 <ContactIcon className="h-5 w-5" />
                 Visitors
-              </Link>
-
-              <Link
-                href={`${base}/branding`}
-                onClick={onClose}
-                className={rowClass(router.pathname.includes("branding"))}
-              >
-                <BrushIcon className="h-5 w-5" />
-                Branding
               </Link>
 
               <div>
@@ -333,18 +276,6 @@ export function MobileDataroomMoreMenu({
                   </div>
                 )}
               </div>
-
-              {isTrial && (
-                <div className="mt-4">
-                  <Link
-                    href="/settings/billing/upgrade?view=datarooms"
-                    onClick={onClose}
-                    className="flex w-full items-center justify-center rounded-lg bg-foreground px-4 py-3 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
-                  >
-                    Upgrade Plan
-                  </Link>
-                </div>
-              )}
             </div>
           </div>
         </div>

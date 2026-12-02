@@ -53,19 +53,7 @@ export default async function handle(
         include: {
           members: {
             include: {
-              viewer: {
-                include: {
-                  invitations: {
-                    where: {
-                      groupId: groupId,
-                    },
-                    orderBy: {
-                      sentAt: "desc",
-                    },
-                    take: 1,
-                  },
-                },
-              },
+              viewer: true,
             },
           },
           accessControls: true,

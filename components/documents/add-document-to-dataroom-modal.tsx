@@ -3,8 +3,9 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { SnowflakeIcon } from "lucide-react";
 import { toast } from "sonner";
+
+import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -15,8 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 
 import {
   Select,
@@ -107,17 +106,13 @@ export function AddToDataroomModal({
               <SelectItem
                 key={dataroom.id}
                 value={dataroom.id}
-                disabled={dataroom.id === dataroomId || dataroom.isFrozen}
+                disabled={dataroom.id === dataroomId}
                 className="break-words"
               >
-                <span className="flex items-center gap-1.5 line-clamp-1 break-words">
-                  {dataroom.isFrozen && (
-                    <SnowflakeIcon className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                  )}
-                  <span className={dataroom.isFrozen ? "text-muted-foreground" : ""}>
+                <span className="line-clamp-1 flex items-center gap-1.5 break-words">
+                  <span>
                     {dataroom.name}
                     {dataroom.id === dataroomId ? " (current)" : ""}
-                    {dataroom.isFrozen ? " (frozen)" : ""}
                   </span>
                 </span>
               </SelectItem>

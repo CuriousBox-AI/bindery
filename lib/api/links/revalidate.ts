@@ -1,8 +1,8 @@
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import prisma from "@/lib/prisma";
 
 type LinkForRevalidation = {
   id: string;
-  domainId: string | null;
 };
 
 type RevalidateConfig = {
@@ -14,7 +14,7 @@ const REVALIDATE_CONCURRENCY = 10;
 const REVALIDATE_TIMEOUT_MS = 10_000;
 
 function getRevalidateConfig(): RevalidateConfig | null {
-  const revalidateUrl = process.env.NEXTAUTH_URL;
+  const revalidateUrl = internalAppUrl();
   const revalidateToken = process.env.REVALIDATE_TOKEN;
 
   if (!revalidateUrl || !revalidateToken) return null;
@@ -34,7 +34,7 @@ async function revalidateSingleLink(
 
   try {
     const response = await fetch(
-      `${config.revalidateUrl}/api/revalidate?secret=${config.revalidateToken}&linkId=${link.id}&hasDomain=${link.domainId ? "true" : "false"}`,
+      `${config.revalidateUrl}/api/revalidate?secret=${config.revalidateToken}&linkId=${link.id}`,
       { signal: controller.signal },
     );
 
@@ -78,7 +78,7 @@ async function revalidateLinks(links: LinkForRevalidation[]): Promise<void> {
 export async function revalidateLinkById(linkId: string): Promise<boolean> {
   const link = await prisma.link.findUnique({
     where: { id: linkId },
-    select: { id: true, domainId: true },
+    select: { id: true },
   });
 
   if (!link) {
@@ -110,7 +110,6 @@ export async function revalidateLinksForPermissionGroup(
       },
       select: {
         id: true,
-        domainId: true,
       },
     });
 
@@ -138,7 +137,6 @@ export async function revalidateLinksForDataroom(
       },
       select: {
         id: true,
-        domainId: true,
       },
     });
 

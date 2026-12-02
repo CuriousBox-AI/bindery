@@ -38,7 +38,6 @@ export function useDataroom(dataroomId?: string) {
   const { data: dataroom, error } = useSWR<
     Dataroom & {
       _count?: { viewerGroups: number; permissionGroups: number };
-      frozenByUser?: { name: string | null; email: string | null } | null;
       tags?: {
         tag: {
           id: string;
@@ -298,9 +297,7 @@ export type DataroomFolderDocument = DataroomDocument & {
     id: string;
     name: string;
     type: string;
-    advancedExcelEnabled?: boolean;
     versions?: { id: string; hasPages: boolean }[];
-    isExternalUpload?: boolean;
     _count: {
       views: number;
       versions: number;
@@ -412,11 +409,6 @@ type DataroomDocumentViewHistory = {
   };
 };
 
-type DataroomDocumentUploadViewHistory = {
-  uploadedAt: string;
-  documentId: string;
-  originalFilename: string;
-};
 
 export function useDataroomVisitHistory({
   viewId,
@@ -430,7 +422,6 @@ export function useDataroomVisitHistory({
 
   const { data, error } = useSWR<{
     documentViews: DataroomDocumentViewHistory[];
-    uploadedDocumentViews: DataroomDocumentUploadViewHistory[];
   }>(
     teamId &&
       dataroomId &&
@@ -443,7 +434,6 @@ export function useDataroomVisitHistory({
 
   return {
     documentViews: data?.documentViews,
-    uploadedDocumentViews: data?.uploadedDocumentViews,
     loading: !error && !data,
     error,
   };

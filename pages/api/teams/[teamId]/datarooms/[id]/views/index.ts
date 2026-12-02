@@ -43,7 +43,6 @@ export default async function handle(
         },
         select: {
           id: true,
-          pauseStartsAt: true,
         },
       });
 
@@ -63,11 +62,6 @@ export default async function handle(
           views: {
             where: {
               viewType: "DATAROOM_VIEW",
-              ...(team.pauseStartsAt && {
-                viewedAt: {
-                  lt: team.pauseStartsAt,
-                },
-              }),
             },
             orderBy: {
               viewedAt: "desc",
@@ -112,18 +106,6 @@ export default async function handle(
         },
       });
 
-      // Calculate hidden views due to pause (views after pause date)
-      const hiddenViewsFromPause = team.pauseStartsAt
-        ? await prisma.view.count({
-            where: {
-              dataroomId: dataroomId,
-              viewType: "DATAROOM_VIEW",
-              viewedAt: {
-                gte: team.pauseStartsAt,
-              },
-            },
-          })
-        : 0;
 
       const views = dataroom?.views || [];
 
@@ -137,7 +119,6 @@ export default async function handle(
 
       return res.status(200).json({
         views: returnViews,
-        hiddenFromPause: hiddenViewsFromPause,
       });
     } catch (error) {
       log({

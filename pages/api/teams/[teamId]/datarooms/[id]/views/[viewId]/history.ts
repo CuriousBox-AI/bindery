@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { isViewInTeam } from "@/lib/api/views/view-access";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -49,49 +50,41 @@ export default async function handle(
         return res.status(403).end("Unauthorized to access this team");
       }
 
-      const [documentViews, uploadedDocumentViews] = await Promise.all([
-        prisma.view.findMany({
-          where: {
-            dataroomViewId: viewId,
-            dataroomId: dataroomId,
-            viewType: "DOCUMENT_VIEW",
-          },
-          orderBy: {
-            viewedAt: "asc",
-          },
-          select: {
-            id: true,
-            viewedAt: true,
-            downloadedAt: true,
-            downloadType: true,
-            downloadMetadata: true,
-            document: {
-              select: {
-                id: true,
-                name: true,
-                type: true,
-                versions: {
-                  where: { isPrimary: true },
-                  take: 1,
-                  select: { type: true },
-                },
+      if (!(await isViewInTeam({ viewId, teamId, dataroomId }))) {
+        return res.status(404).end("View not found");
+      }
+
+      const documentViews = await prisma.view.findMany({
+        where: {
+          dataroomViewId: viewId,
+          dataroomId: dataroomId,
+          viewType: "DOCUMENT_VIEW",
+        },
+        orderBy: {
+          viewedAt: "asc",
+        },
+        select: {
+          id: true,
+          viewedAt: true,
+          downloadedAt: true,
+          downloadType: true,
+          downloadMetadata: true,
+          document: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              versions: {
+                where: { isPrimary: true },
+                take: 1,
+                select: { type: true },
               },
             },
           },
-        }),
-        prisma.documentUpload.findMany({
-          where: {
-            viewId: viewId,
-          },
-          select: {
-            uploadedAt: true,
-            documentId: true,
-            originalFilename: true,
-          },
-        }),
-      ]);
+        },
+      });
 
-      return res.status(200).json({ documentViews, uploadedDocumentViews });
+      return res.status(200).json({ documentViews });
     } catch (error) {
       errorhandler(error, res);
     }

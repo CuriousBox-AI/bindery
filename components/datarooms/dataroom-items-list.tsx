@@ -2,6 +2,10 @@ import { Fragment, memo, useCallback, useMemo, useState } from "react";
 
 import { TeamContextType } from "@/context/team-context";
 import {
+  useUploadCallbacks,
+  useUploadProgress,
+} from "@/context/upload-progress-context";
+import {
   DndContext,
   DragEndEvent,
   DragOverEvent,
@@ -53,11 +57,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Portal } from "@/components/ui/portal";
 import { ButtonTooltip } from "@/components/ui/tooltip";
-import {
-  useUploadCallbacks,
-  useUploadProgress,
-} from "@/context/upload-progress-context";
-
 import UploadZone from "@/components/upload-zone";
 
 import { itemsMessage } from "./folders/utils";
@@ -136,7 +135,6 @@ export function DataroomItemsList({
     },
     [mixedItems, setFolderToDelete, setDeleteModalOpen, setSelectedFolders],
   );
-
 
   const { setShowRemoveDataroomItemModal, RemoveDataroomItemModal } =
     useRemoveDataroomItemsModal({
@@ -644,7 +642,6 @@ export function DataroomItemsList({
         cancelledItemIdsRef={cancelledItemIdsRef}
         dataroomId={dataroomId}
         dataroomName={dataroom?.name}
-        disabled={dataroom?.isFrozen ?? false}
       >
         {isMobile ? (
           <div>

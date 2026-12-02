@@ -1,40 +1,19 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
 import { LinkAudienceType } from "@prisma/client";
-import { customAlphabet } from "nanoid";
 import { getServerSession } from "next-auth/next";
 
 import { enforceLinkMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   decryptEncrpytedPassword,
   generateEncrpytedPassword,
 } from "@/lib/utils";
 
-import { DomainObject } from "..";
 import { authOptions } from "../../auth/[...nextauth]";
 
-/** See pages/api/links/index.ts — same semantics. */
-function normalizeUploadFolderIds(linkData: {
-  uploadFolderIds?: unknown;
-}): string[] {
-  if (
-    !Object.prototype.hasOwnProperty.call(linkData, "uploadFolderIds") ||
-    linkData.uploadFolderIds === undefined
-  ) {
-    return [];
-  }
-  if (!Array.isArray(linkData.uploadFolderIds)) {
-    throw new TypeError("uploadFolderIds must be an array.");
-  }
-  const ids: string[] = [];
-  for (const id of linkData.uploadFolderIds) {
-    if (typeof id === "string" && id.length > 0) ids.push(id);
-  }
-  return Array.from(new Set(ids));
-}
 
 export default async function handle(
   req: NextApiRequest,
@@ -77,7 +56,6 @@ export default async function handle(
           linkType: true,
           dataroomId: true,
           documentId: true,
-          dataroom: { select: { isFrozen: true } },
         },
       });
 
@@ -95,13 +73,6 @@ export default async function handle(
         res,
       });
       if (editDenied) return;
-
-      if (existingLink.dataroom?.isFrozen) {
-        return res.status(403).json({
-          error:
-            "This data room is frozen. You cannot modify links for a frozen data room.",
-        });
-      }
 
       resolvedLinkType = linkType ?? existingLink.linkType;
 
@@ -137,17 +108,11 @@ export default async function handle(
       } else {
         const destinationDataroom = await prisma.dataroom.findUnique({
           where: { id: resolvedTargetId, teamId },
-          select: { isFrozen: true },
+          select: { id: true },
         });
         if (!destinationDataroom) {
           return res.status(400).json({
             error: "Invalid data room.",
-          });
-        }
-        if (destinationDataroom.isFrozen) {
-          return res.status(403).json({
-            error:
-              "This data room is frozen. You cannot modify links for a frozen data room.",
           });
         }
       }
@@ -231,57 +196,7 @@ export default async function handle(
         : null;
     const exat = expiresAt ? new Date(expiresAt) : null;
 
-    let { domain, slug, ...linkData } = linkDomainData;
-
-    // set domain and slug to null if the domain is papermark.com
-    if (domain && domain === "papermark.com") {
-      domain = null;
-      slug = null;
-    }
-
-    let domainObj: DomainObject | null;
-
-    if (domain && slug) {
-      domainObj = await prisma.domain.findUnique({
-        where: {
-          slug: domain,
-          teamId,
-        },
-      });
-
-      if (!domainObj) {
-        return res.status(400).json({
-          error: "Domain not found or not associated with this team.",
-        });
-      }
-
-      const currentLink = await prisma.link.findUnique({
-        where: { id: id },
-        select: {
-          id: true,
-          domainSlug: true,
-          slug: true,
-        },
-      });
-
-      // if the slug or domainSlug has changed, check if the new slug is unique
-      if (currentLink?.slug !== slug || currentLink?.domainSlug !== domain) {
-        const existingLink = await prisma.link.findUnique({
-          where: {
-            domainSlug_slug: {
-              slug: slug,
-              domainSlug: domain,
-            },
-          },
-        });
-
-        if (existingLink) {
-          return res.status(400).json({
-            error: "The link already exists.",
-          });
-        }
-      }
-    }
+    const linkData = linkDomainData;
 
     if (linkData.enableAgreement && !linkData.agreementId) {
       return res.status(400).json({
@@ -328,58 +243,6 @@ export default async function handle(
       }
     }
 
-    // Validate upload folder IDs belong to the target dataroom. Without this
-    // check, a tampered payload could persist arbitrary folder cuids (including
-    // ones from other datarooms/teams) into the link.
-    let validatedUploadFolderIds: string[] = [];
-    let validatedUploadFolders: { id: string; name: string; path: string }[] =
-      [];
-    if (linkData.enableUpload) {
-      let normalizedIds: string[];
-      try {
-        normalizedIds = normalizeUploadFolderIds(linkData);
-      } catch (err) {
-        if (err instanceof TypeError) {
-          return res.status(400).json({ error: err.message });
-        }
-        throw err;
-      }
-
-      if (normalizedIds.length > 0) {
-        if (!dataroomLink || !resolvedTargetId) {
-          return res.status(400).json({
-            error: "Upload folders can only be assigned to dataroom links.",
-          });
-        }
-
-        const validFolders = await prisma.dataroomFolder.findMany({
-          where: {
-            id: { in: normalizedIds },
-            dataroomId: resolvedTargetId,
-          },
-          select: { id: true, name: true, path: true },
-        });
-        const byId = new Map(validFolders.map((f) => [f.id, f]));
-
-        if (byId.size !== normalizedIds.length) {
-          return res.status(400).json({
-            error:
-              "One or more upload folders do not belong to this data room.",
-          });
-        }
-
-        validatedUploadFolderIds = normalizedIds.filter((id) => byId.has(id));
-        validatedUploadFolders = validatedUploadFolderIds
-          .map((id) => byId.get(id))
-          .filter((f): f is { id: string; name: string; path: string } => !!f);
-      }
-    }
-
-    const nextBrandId =
-      linkData.brandId === undefined
-        ? undefined
-        : await resolveOwnedBrandId(teamId, linkData.brandId);
-
     const updatedLink = await prisma.$transaction(async (tx) => {
       const link = await tx.link.update({
         where: { id, teamId },
@@ -398,21 +261,16 @@ export default async function handle(
           allowList: linkData.allowList,
           denyList: linkData.denyList,
           expiresAt: exat,
-          domainId: domainObj?.id || null,
-          domainSlug: domain || null,
-          slug: slug || null,
           enableIndexFile: linkData.enableIndexFile || false,
           enableNotification: linkData.enableNotification,
           enableFeedback: linkData.enableFeedback,
           enableScreenshotProtection: linkData.enableScreenshotProtection,
-          enableConfidentialView: linkData.enableConfidentialView,
           enableCustomMetatag: linkData.enableCustomMetatag,
           metaTitle: linkData.metaTitle || null,
           metaDescription: linkData.metaDescription || null,
           metaImage: linkData.metaImage || null,
           metaFavicon: linkData.metaFavicon || null,
           welcomeMessage: linkData.welcomeMessage || null,
-          ...(nextBrandId !== undefined && { brandId: nextBrandId }),
           ...(linkData.customFields && {
             customFields: {
               deleteMany: {}, // Delete all existing custom fields
@@ -459,13 +317,6 @@ export default async function handle(
           groupId: linkData.groupId || null,
           permissionGroupId: linkData.permissionGroupId || null,
           audienceType: linkData.audienceType || LinkAudienceType.GENERAL,
-          enableConversation: linkData.enableConversation || false,
-          enableAIAgents: linkData.enableAIAgents || false,
-          enableUpload: linkData.enableUpload || false,
-          isFileRequestOnly: linkData.isFileRequestOnly || false,
-          uploadFolderIds: linkData.enableUpload
-            ? validatedUploadFolderIds
-            : [],
         },
         include: {
           customFields: true,
@@ -485,13 +336,6 @@ export default async function handle(
           },
         },
       });
-
-      if (linkData.enableConversation && dataroomLink && link.dataroomId) {
-        await tx.dataroom.update({
-          where: { id: link.dataroomId, teamId: link.teamId! },
-          data: { conversationsEnabled: true },
-        });
-      }
 
       // Update visitor groups (replace all)
       if (linkData.visitorGroupIds !== undefined) {
@@ -569,7 +413,7 @@ export default async function handle(
     }
 
     await fetch(
-      `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${id}&hasDomain=${updatedLink.domainId ? "true" : "false"}`,
+      `${internalAppUrl()}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${id}`,
     );
 
     // Decrypt the password for the updated link
@@ -577,14 +421,7 @@ export default async function handle(
       updatedLink.password = decryptEncrpytedPassword(updatedLink.password);
     }
 
-    // Echo the resolved folder allow-list so the client can render chips with
-    // the correct folder names without an extra round-trip.
-    const responseLink = {
-      ...updatedLink,
-      uploadFolders: validatedUploadFolders,
-    };
-
-    return res.status(200).json(responseLink);
+    return res.status(200).json(updatedLink);
   } else if (req.method == "DELETE") {
     // DELETE /api/links/:id
     const session = await getServerSession(req, res, authOptions);
@@ -613,7 +450,6 @@ export default async function handle(
           },
           team: {
             select: {
-              plan: true,
               users: {
                 where: {
                   userId: userId,
@@ -630,14 +466,6 @@ export default async function handle(
 
       if (!linkToBeDeleted) {
         return res.status(404).json({ error: "Link not found" });
-      }
-
-      // Check if team is on free plan
-      if (linkToBeDeleted.team?.plan === "free") {
-        return res.status(403).json({
-          error:
-            "Link deletion is not available on the free plan. Please upgrade to delete links.",
-        });
       }
 
       // Check authorization based on link type
@@ -666,14 +494,7 @@ export default async function handle(
         if (deleteDenied) return;
       }
 
-      // Generate a random suffix for the deleted slug to free up the original slug
-      const generateDeletedSuffix = customAlphabet(
-        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-        6,
-      );
-
-      // Soft delete the link by setting deletedAt and isArchived,
-      // and rename the slug so the original can be reused
+      // Soft delete the link
       await prisma.link.update({
         where: {
           id: id,
@@ -681,9 +502,6 @@ export default async function handle(
         data: {
           deletedAt: new Date(),
           isArchived: true,
-          ...(linkToBeDeleted.slug && {
-            slug: `${linkToBeDeleted.slug}-DELETED-${generateDeletedSuffix()}`,
-          }),
         },
       });
 

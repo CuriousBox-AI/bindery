@@ -1,10 +1,8 @@
-import Link from "next/link";
 import { useRouter } from "next/router";
 
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
   ColumnDef,
   SortingState,
@@ -16,7 +14,6 @@ import {
 } from "@tanstack/react-table";
 import { format } from "date-fns";
 import {
-  AlertTriangleIcon,
   BadgeCheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -27,7 +24,6 @@ import {
 import { toast } from "sonner";
 import useSWR from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { durationFormat, fetcher, timeAgo } from "@/lib/utils";
 import { downloadCSV } from "@/lib/utils/csv";
 
@@ -43,8 +39,6 @@ import {
 import { BadgeTooltip } from "@/components/ui/tooltip";
 import { DataTablePagination } from "@/components/visitors/data-table-pagination";
 import { VisitorAvatar } from "@/components/visitors/visitor-avatar";
-
-import { UpgradeButton } from "../ui/upgrade-button";
 
 interface Visitor {
   email: string;
@@ -223,13 +217,12 @@ export default function VisitorsTable({
 }) {
   const router = useRouter();
   const teamInfo = useTeam();
-  const { isTrial, isFree, isPaused } = usePlan();
   const { interval = "7d" } = router.query;
   const [sorting, setSorting] = useState<SortingState>([
     { id: "lastActive", desc: true },
   ]);
 
-  const { data } = useSWR<{ visitors: Visitor[]; hiddenFromPause: number }>(
+  const { data } = useSWR<{ visitors: Visitor[] }>(
     teamInfo?.currentTeam?.id
       ? `/api/analytics?type=visitors&interval=${interval}&teamId=${teamInfo.currentTeam.id}${interval === "custom" ? `&startDate=${format(startDate, "MM-dd-yyyy")}&endDate=${format(endDate, "MM-dd-yyyy")}` : ""}`
       : null,
@@ -241,7 +234,6 @@ export default function VisitorsTable({
   );
 
   const visitors = data?.visitors;
-  const hiddenFromPause = data?.hiddenFromPause ?? 0;
 
   const table = useReactTable({
     data: visitors || [],
@@ -256,11 +248,6 @@ export default function VisitorsTable({
   });
 
   const handleExport = () => {
-    if (isFree && !isTrial) {
-      toast.error("Please upgrade to export data");
-      return;
-    }
-
     if (!visitors?.length) {
       toast.error("No data to export");
       return;
@@ -278,47 +265,17 @@ export default function VisitorsTable({
     downloadCSV(exportData, "visitors");
   };
 
-  const UpgradeOrExportButton = () => {
-    if (isFree && !isTrial) {
-      return (
-        <UpgradeButton
-          text="Export"
-          clickedPlan={PlanEnum.Pro}
-          trigger="dashboard_visitors_export"
-          variant="outline"
-          size="sm"
-        />
-      );
-    } else {
-      return (
-        <Button variant="outline" size="sm" onClick={handleExport}>
-          <Download className="!size-4" />
-          Export
-        </Button>
-      );
-    }
-  };
+  const ExportButton = () => (
+    <Button variant="outline" size="sm" onClick={handleExport}>
+      <Download className="!size-4" />
+      Export
+    </Button>
+  );
 
   return (
     <div className="space-y-4">
-      {isPaused && hiddenFromPause > 0 && (
-        <div className="flex flex-col items-start justify-center gap-2 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-800 dark:bg-orange-950 sm:flex-row sm:items-center">
-          <span className="flex items-center gap-x-1 text-sm">
-            <AlertTriangleIcon className="inline-block h-4 w-4 text-orange-500" />
-            {hiddenFromPause} view{hiddenFromPause !== 1 ? "s" : ""} occurred
-            after your team was paused and{" "}
-            {hiddenFromPause !== 1 ? "are" : "is"} hidden.{" "}
-          </span>
-          <Link
-            href="/settings/billing"
-            className="text-sm font-medium text-orange-600 underline hover:text-orange-700"
-          >
-            Unpause subscription to see all views
-          </Link>
-        </div>
-      )}
       <div className="flex justify-end">
-        <UpgradeOrExportButton />
+        <ExportButton />
       </div>
       <div className="overflow-x-auto rounded-xl border">
         <Table>

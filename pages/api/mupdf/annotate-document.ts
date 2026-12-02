@@ -13,43 +13,57 @@ export const config = {
 };
 
 /**
+ * Origins that serve stored files: the S3-compatible endpoint and its
+ * public (browser-facing) endpoint.
+ */
+function getAllowedFileOrigins(): URL[] {
+  const origins: URL[] = [];
+  for (const value of [
+    process.env.NEXT_PRIVATE_UPLOAD_ENDPOINT,
+    process.env.NEXT_PRIVATE_UPLOAD_PUBLIC_ENDPOINT,
+  ]) {
+    if (!value) continue;
+    try {
+      origins.push(new URL(value));
+    } catch {
+      // ignore malformed values
+    }
+  }
+  return origins;
+}
+
+/**
  * Validates a URL to prevent SSRF attacks.
- * Only allows HTTPS requests to the configured distribution hosts.
+ * Only allows requests to the configured storage origins.
  */
 function validateUrl(urlString: string): URL {
   let parsedUrl: URL;
-
-  // Parse the URL
   try {
     parsedUrl = new URL(urlString);
-  } catch (error) {
+  } catch {
     throw new Error("Invalid URL format");
   }
 
-  // Validate protocol - only HTTPS allowed
-  if (parsedUrl.protocol !== "https:") {
-    throw new Error("Only HTTPS URLs are allowed");
+  const allowedOrigins = getAllowedFileOrigins();
+  if (allowedOrigins.length === 0) {
+    throw new Error("No storage hosts configured");
   }
 
-  // Get allowed distribution hosts from environment
-  const allowedHosts = [
-    process.env.NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST,
-    process.env.NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST_US,
-  ].filter((host): host is string => !!host);
-
-  if (allowedHosts.length === 0) {
-    throw new Error("No distribution hosts configured");
-  }
-
-  // Validate hostname against allow-list
-  const hostname = parsedUrl.hostname.toLowerCase();
-  const isAllowedHost = allowedHosts.some(
-    (allowedHost) => hostname === allowedHost.toLowerCase(),
+  const isAllowed = allowedOrigins.some(
+    (origin) =>
+      origin.protocol === parsedUrl.protocol &&
+      origin.host.toLowerCase() === parsedUrl.host.toLowerCase(),
+  );
+  // Virtual-hosted style URLs put the bucket in front of the endpoint host.
+  const isBucketSubdomain = allowedOrigins.some(
+    (origin) =>
+      origin.protocol === parsedUrl.protocol &&
+      parsedUrl.host.toLowerCase().endsWith(`.${origin.host.toLowerCase()}`),
   );
 
-  if (!isAllowedHost) {
+  if (!isAllowed && !isBucketSubdomain) {
     throw new Error(
-      "Host not allowed. Only requests to configured distribution hosts are permitted",
+      "Host not allowed. Only requests to configured storage hosts are permitted",
     );
   }
 

@@ -3,10 +3,11 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { getViewUserAgent, getViewUserAgent_v2 } from "@/lib/analytics-store";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
+import { isViewInTeam } from "@/lib/api/views/view-access";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { getViewUserAgent, getViewUserAgent_v2 } from "@/lib/tinybird";
 import { CustomUser } from "@/lib/types";
 
 export default async function handle(
@@ -56,7 +57,6 @@ export default async function handle(
         },
         select: {
           id: true,
-          plan: true,
         },
       });
 
@@ -64,8 +64,8 @@ export default async function handle(
         return res.status(401).end("Unauthorized");
       }
 
-      if (team.plan.includes("free")) {
-        return res.status(403).end("Forbidden");
+      if (!(await isViewInTeam({ viewId, teamId, documentId: docId }))) {
+        return res.status(404).end("View not found");
       }
 
       let userAgent: {
@@ -91,15 +91,7 @@ export default async function handle(
         });
       }
 
-      const userAgentData = userAgent.data[0];
-      // Include country and city for business and datarooms plans
-      if (team.plan.includes("business") || team.plan.includes("datarooms")) {
-        return res.status(200).json(userAgentData);
-      } else {
-        // For other plans, exclude country and city
-        const { country, city, ...remainingResponse } = userAgentData;
-        return res.status(200).json(remainingResponse);
-      }
+      return res.status(200).json(userAgent.data[0] ?? null);
     } catch (error) {
       errorhandler(error, res);
     }

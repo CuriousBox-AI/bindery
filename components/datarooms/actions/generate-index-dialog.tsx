@@ -1,8 +1,6 @@
 import { useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
 import {
-  CrownIcon,
   FileJson,
   FileSlidersIcon,
   FileSpreadsheet,
@@ -11,11 +9,9 @@ import {
 import { toast } from "sonner";
 
 import { useAnalytics } from "@/lib/analytics";
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroomLinks } from "@/lib/swr/use-dataroom";
 import { IndexFileFormat } from "@/lib/types/index-file";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,7 +44,6 @@ export default function GenerateIndexDialog({
   disabled = false,
 }: GenerateIndexDialogProps) {
   const { links } = useDataroomLinks();
-  const { isDatarooms, isDataroomsPlus, isTrial } = usePlan();
   const analytics = useAnalytics();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -57,14 +52,7 @@ export default function GenerateIndexDialog({
     useState<IndexFileFormat>("excel");
   const [isOpen, setIsOpen] = useState(false);
 
-  const hasDataroomsPlan = isDatarooms || isDataroomsPlus || isTrial;
-
   const handleGenerateIndex = async () => {
-    if (!hasDataroomsPlan) {
-      toast.error("Upgrade to a Data Rooms Plus plan to generate index files.");
-      return;
-    }
-
     if (!selectedLinkId) {
       toast.error("Please select a link first");
       return;
@@ -149,9 +137,7 @@ export default function GenerateIndexDialog({
         <DialogHeader>
           <DialogTitle>Generate Dataroom Index File</DialogTitle>
           <DialogDescription>
-            {hasDataroomsPlan
-              ? "Select a link and format to generate the index file."
-              : "Upgrade to a Data Rooms Plus plan to generate index files."}
+            Select a link and format to generate the index file.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
@@ -170,9 +156,7 @@ export default function GenerateIndexDialog({
                     <div className="flex flex-col space-y-1">
                       <span>{link.name || `Link #${link.id.slice(-5)}`}</span>
                       <span className="text-xs text-muted-foreground">
-                        {link.domainId
-                          ? `${link.domainSlug}/${link.slug}`
-                          : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`}
+                        {`${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`}
                       </span>
                     </div>
                   </SelectItem>
@@ -217,25 +201,12 @@ export default function GenerateIndexDialog({
           </div>
         </div>
         <DialogFooter>
-          {hasDataroomsPlan ? (
-            <Button
-              onClick={handleGenerateIndex}
-              disabled={!selectedLinkId || isLoading}
-            >
-              {isLoading ? "Generating..." : "Generate"}
-            </Button>
-          ) : (
-            <UpgradePlanModal
-              clickedPlan={PlanEnum.DataRooms}
-              trigger="datarooms_generate_index_button"
-              highlightItem={["indexing"]}
-            >
-              <Button className="gap-1.5">
-                <CrownIcon className="h-4 w-4" />
-                Upgrade to generate
-              </Button>
-            </UpgradePlanModal>
-          )}
+          <Button
+            onClick={handleGenerateIndex}
+            disabled={!selectedLinkId || isLoading}
+          >
+            {isLoading ? "Generating..." : "Generate"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

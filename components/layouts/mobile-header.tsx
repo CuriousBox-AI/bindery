@@ -1,16 +1,8 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 
-import { isReferralsEnabled } from "@/ee/features/partners/lib/referrals";
-import {
-  ChevronLeftIcon,
-  CircleUserRound,
-  GiftIcon,
-  LogOut,
-  MailIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, CircleUserRound, LogOut } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { toast } from "sonner";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
 
@@ -56,7 +48,7 @@ export function MobileHeader() {
             href="/dashboard"
             className="text-xl font-bold tracking-tighter text-foreground"
           >
-            Papermark
+            Bindery
           </Link>
         )}
 
@@ -121,26 +113,6 @@ export function MobileHeader() {
                   User Settings
                 </DropdownMenuItem>
               </Link>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem
-                onClick={() => {
-                  navigator.clipboard.writeText("support@papermark.com");
-                  toast.success("support@papermark.com copied to clipboard");
-                }}
-              >
-                <MailIcon className="mr-2 h-4 w-4" />
-                Contact Support
-              </DropdownMenuItem>
-              {isReferralsEnabled() ? (
-                <Link href="/partners">
-                  <DropdownMenuItem>
-                    <GiftIcon className="mr-2 h-4 w-4" />
-                    Earn and Refer
-                  </DropdownMenuItem>
-                </Link>
-              ) : null}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem

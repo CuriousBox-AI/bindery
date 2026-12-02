@@ -1,4 +1,3 @@
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 
 import prisma from "@/lib/prisma";
 import { log } from "@/lib/utils";
@@ -16,24 +15,6 @@ export async function sendDocumentCreatedWebhook({
 
     if (!documentId || !teamId) {
       throw new Error("Missing required parameters");
-    }
-
-    // check if team is on paid plan
-    const team = await prisma.team.findUnique({
-      where: { id: teamId },
-      select: { plan: true },
-    });
-
-    if (team?.plan === "free" || team?.plan === "pro") {
-      // team is not on paid plan, so we don't need to send webhooks
-      return;
-    }
-
-    // check if team is paused
-    const teamIsPaused = await isTeamPausedById(teamId);
-    if (teamIsPaused) {
-      // team is paused, so we don't send webhooks
-      return;
     }
 
     // Get webhooks for team

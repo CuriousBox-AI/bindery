@@ -9,7 +9,6 @@ import { mutate } from "swr";
 import { z } from "zod";
 
 import { useAnalytics } from "@/lib/analytics";
-import { usePlan } from "@/lib/swr/use-billing";
 import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 
 import { Button } from "@/components/ui/button";
@@ -72,7 +71,6 @@ export function AddTeamMembers({
   const analytics = useAnalytics();
   const router = useRouter();
   const { datarooms } = useDataroomsSimple();
-  const { isDatarooms, isTrial } = usePlan();
 
   // Pin the data room the modal was opened from to the top of the list.
   const orderedDatarooms = useMemo(() => {
@@ -148,7 +146,6 @@ export function AddTeamMembers({
     });
 
     mutate(`/api/teams/${teamId}/invitations`);
-    mutate(`/api/teams/${teamId}/limits`);
 
     toast.success("An invitation email has been sent!");
     setOpen(false);
@@ -195,8 +192,7 @@ export function AddTeamMembers({
                       Visitors
                     </span>{" "}
                     are people you share links with. They only get view access,
-                    plus upload access on some plans. Visitors are unlimited on
-                    every plan.
+                    plus upload access where enabled.
                   </p>
                 </div>
               }
@@ -240,17 +236,7 @@ export function AddTeamMembers({
                 <SelectItem value="ADMIN">Admin</SelectItem>
                 <SelectItem value="MANAGER">Manager</SelectItem>
                 <SelectItem value="MEMBER">Member</SelectItem>
-                <SelectItem
-                  value="DATAROOM_MEMBER"
-                  disabled={!isDatarooms && !isTrial}
-                  trailingContent={
-                    !isDatarooms && !isTrial ? (
-                      <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                        Data Rooms plan
-                      </span>
-                    ) : undefined
-                  }
-                >
+                <SelectItem value="DATAROOM_MEMBER">
                   Data room member
                 </SelectItem>
               </SelectContent>

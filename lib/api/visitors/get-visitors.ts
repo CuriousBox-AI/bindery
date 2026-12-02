@@ -7,7 +7,6 @@ export type VisitorStatus =
   | "VISITED"
   | "INVITED"
   | "ALLOWED"
-  | "ASSIGNED"
   | "NONE";
 
 export type VisitorAccessSource = {
@@ -16,9 +15,7 @@ export type VisitorAccessSource = {
     | "VISITOR_GROUP"
     | "GROUP"
     | "DENY_LIST"
-    | "ASSIGNMENT"
-    | "BLOCK_LIST"
-    | "INVITATION";
+    | "BLOCK_LIST";
   name: string;
   /** Link id for link-backed sources, group id for group sources. */
   id?: string | null;
@@ -46,7 +43,6 @@ export type VisitorRecord = {
   downloads: number;
   lastViewed: Date | null;
   invitedAt: Date | null;
-  invitationStatus: string | null;
   accessSources: VisitorAccessSource[];
   createdAt: Date | null;
   updatedAt: Date | null;
@@ -64,7 +60,6 @@ type RawVisitorRow = {
   downloads: number | null;
   lastViewed: Date | null;
   invitedAt: Date | null;
-  invitationStatus: string | null;
   accessSources: VisitorAccessSource[] | null;
   createdAt: Date | null;
   updatedAt: Date | null;
@@ -78,74 +73,8 @@ const VALID_STATUSES: VisitorStatus[] = [
   "VISITED",
   "INVITED",
   "ALLOWED",
-  "ASSIGNED",
   "NONE",
 ];
-
-/**
- * Emails assigned work inside the scope: request-list tasks and Q&A questions.
- * Both live behind optional feature sets, so a missing table (an install that
- * has not run those migrations) yields an empty list instead of an error.
- */
-async function getAssignmentEntries({
-  teamId,
-  dataroomId,
-}: {
-  teamId: string;
-  dataroomId?: string;
-}): Promise<{ email: string; source: string }[]> {
-  const collect = async (sql: Prisma.Sql, source: string) => {
-    try {
-      const rows = (await prisma.$queryRaw(sql)) as { email: string | null }[];
-      return rows
-        .map((row) => row.email?.trim().toLowerCase())
-        .filter((email): email is string => !!email)
-        .map((email) => ({ email, source }));
-    } catch (error) {
-      return [];
-    }
-  };
-
-  const [tasks, questions] = await Promise.all([
-    collect(
-      Prisma.sql`
-        SELECT LOWER(COALESCE(av.email, ta.email)) AS email
-        FROM "TaskAssignment" ta
-        JOIN "Task" tk ON tk.id = ta."taskId"
-        LEFT JOIN "Viewer" av ON av.id = ta."viewerId"
-        WHERE ${
-          dataroomId
-            ? Prisma.sql`tk."dataroomId" = ${dataroomId}`
-            : Prisma.sql`tk."teamId" = ${teamId}`
-        }
-          AND COALESCE(av.email, ta.email) IS NOT NULL`,
-      "Request list",
-    ),
-    collect(
-      Prisma.sql`
-        SELECT LOWER(COALESCE(qv.email, qa.email)) AS email
-        FROM "DataroomQuestionAssignment" qa
-        JOIN "DataroomQuestion" q ON q.id = qa."questionId"
-        LEFT JOIN "Viewer" qv ON qv.id = qa."viewerId"
-        WHERE ${
-          dataroomId
-            ? Prisma.sql`q."dataroomId" = ${dataroomId}`
-            : Prisma.sql`EXISTS (SELECT 1 FROM "Dataroom" d WHERE d.id = q."dataroomId" AND d."teamId" = ${teamId})`
-        }
-          AND COALESCE(qv.email, qa.email) IS NOT NULL`,
-      "Q&A",
-    ),
-  ]);
-
-  // De-duplicate so one person assigned many tasks contributes a single entry.
-  const seen = new Set<string>();
-  return [...tasks, ...questions].filter((entry) => {
-    const key = `${entry.email}::${entry.source}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 /**
  * Returns the people who can reach a team (or a single dataroom), not just the
@@ -163,7 +92,6 @@ export async function getVisitors({
   query,
   email,
   status,
-  pauseStartsAt,
 }: {
   teamId: string;
   dataroomId?: string;
@@ -175,7 +103,6 @@ export async function getVisitors({
   /** Exact-match lookup for a single person, far cheaper than `query`. */
   email?: string;
   status?: string;
-  pauseStartsAt?: Date | null;
 }) {
   const currentPage = Math.max(page, 1);
   const limit = Math.min(Math.max(pageSize, 1), 100);
@@ -204,23 +131,6 @@ export async function getVisitors({
     ? Prisma.sql`g."dataroomId" = ${dataroomId}`
     : Prisma.sql`g."teamId" = ${teamId}`;
 
-  // Assignment tables belong to optional feature sets and may be absent on
-  // installations that have not run every migration, so they are looked up
-  // separately and skipped when unavailable rather than breaking the list.
-  const assignmentEntries = await getAssignmentEntries({ teamId, dataroomId });
-  const assignmentEntriesSelect = assignmentEntries.length
-    ? Prisma.sql`
-        SELECT a.email_key, 'ASSIGNMENT' AS source_type, a.source_name,
-          NULL::text AS source_id, NULL::text AS source_dataroom_id
-        FROM UNNEST(
-          ARRAY[${Prisma.join(assignmentEntries.map((entry) => entry.email))}]::text[],
-          ARRAY[${Prisma.join(assignmentEntries.map((entry) => entry.source))}]::text[]
-        ) AS a(email_key, source_name)`
-    : Prisma.sql`
-        SELECT NULL::text AS email_key, NULL::text AS source_type, NULL::text AS source_name,
-          NULL::text AS source_id, NULL::text AS source_dataroom_id
-        WHERE FALSE`;
-
   // Views the stats are built from. Dataroom scope counts room sessions and
   // in-room document views; team scope keeps the historical document-view
   // definition of "total views" so existing numbers do not shift.
@@ -229,8 +139,7 @@ export async function getVisitors({
         FROM "View" vw
         WHERE vw."dataroomId" = ${dataroomId}
           AND vw."viewerId" IS NOT NULL
-          AND vw."isArchived" = false
-          ${pauseStartsAt ? Prisma.sql`AND vw."viewedAt" < ${pauseStartsAt}` : Prisma.empty}`
+          AND vw."isArchived" = false`
     : Prisma.sql`
         FROM "View" vw
         JOIN "Viewer" vr ON vr.id = vw."viewerId" AND vr."teamId" = ${teamId}
@@ -256,11 +165,6 @@ export async function getVisitors({
         SELECT DISTINCT LOWER(v.email) AS email_key
         FROM "Viewer" v
         WHERE v."teamId" = ${teamId}`;
-
-  // A viewer-level invite flag only makes sense when not scoped to one room.
-  const invitedFallback = dataroomId
-    ? Prisma.empty
-    : Prisma.sql`OR v."invitedAt" IS NOT NULL`;
 
   const searchCondition = email
     ? Prisma.sql`AND p.email_key = ${email.trim().toLowerCase()}`
@@ -353,41 +257,12 @@ export async function getVisitors({
       FROM scoped_links sl, UNNEST(sl."denyList") AS entry
       WHERE TRIM(entry) <> ''
     ),
-    invitation_link_entries AS (
-      SELECT
-        LOWER(iv.email) AS email_key,
-        'INVITATION' AS source_type,
-        COALESCE(NULLIF(sl.name, ''), 'Link #' || RIGHT(sl.id, 5)) AS source_name,
-        sl.id AS source_id,
-        sl."dataroomId" AS source_dataroom_id
-      FROM "ViewerInvitation" vi
-      JOIN scoped_links sl ON sl.id = vi."linkId"
-      JOIN "Viewer" iv ON iv.id = vi."viewerId"
-    ),
-    invitation_group_entries AS (
-      SELECT
-        LOWER(iv.email) AS email_key,
-        'GROUP' AS source_type,
-        g.name AS source_name,
-        g.id AS source_id,
-        g."dataroomId" AS source_dataroom_id
-      FROM "ViewerInvitation" vi
-      JOIN scoped_links sl ON sl.id = vi."linkId"
-      JOIN "Viewer" iv ON iv.id = vi."viewerId"
-      JOIN "ViewerGroup" g ON g.id = COALESCE(vi."groupId", sl."groupId")
-    ),
-    assignment_entries AS (
-      ${assignmentEntriesSelect}
-    ),
     access_entries AS (
       SELECT * FROM allow_list_entries
       UNION ALL SELECT * FROM visitor_group_entries
       UNION ALL SELECT * FROM viewer_group_domain_entries
       UNION ALL SELECT * FROM viewer_group_member_entries
       UNION ALL SELECT * FROM deny_list_entries
-      UNION ALL SELECT * FROM invitation_link_entries
-      UNION ALL SELECT * FROM invitation_group_entries
-      UNION ALL SELECT * FROM assignment_entries
     ),
     access_agg AS (
       SELECT
@@ -399,20 +274,9 @@ export async function getVisitors({
           'dataroomId', source_dataroom_id
         )) AS sources,
         BOOL_OR(source_type IN ('ALLOW_LIST', 'VISITOR_GROUP', 'GROUP')) AS has_access,
-        BOOL_OR(source_type = 'ASSIGNMENT') AS has_assignment,
         BOOL_OR(source_type = 'DENY_LIST') AS has_deny
       FROM access_entries
       GROUP BY email_key
-    ),
-    invite_agg AS (
-      SELECT
-        LOWER(iv.email) AS email_key,
-        MAX(vi."sentAt") AS invited_at,
-        (ARRAY_AGG(vi.status::text ORDER BY vi."sentAt" DESC))[1] AS invitation_status
-      FROM "ViewerInvitation" vi
-      JOIN scoped_links sl ON sl.id = vi."linkId"
-      JOIN "Viewer" iv ON iv.id = vi."viewerId"
-      GROUP BY LOWER(iv.email)
     ),
     view_stats AS (
       SELECT
@@ -438,8 +302,6 @@ export async function getVisitors({
       ${basePeople}
       UNION
       SELECT email_key FROM access_agg
-      UNION
-      SELECT email_key FROM invite_agg
     ),
     joined AS (
       SELECT
@@ -450,9 +312,8 @@ export async function getVisitors({
         CASE
           WHEN COALESCE(aa.has_deny, false) THEN 'BLOCKED'
           WHEN COALESCE(vs."allViews", 0) > 0 THEN 'VISITED'
-          WHEN ia.email_key IS NOT NULL ${invitedFallback} THEN 'INVITED'
+          WHEN v."invitedAt" IS NOT NULL THEN 'INVITED'
           WHEN COALESCE(aa.has_access, false) THEN 'ALLOWED'
-          WHEN COALESCE(aa.has_assignment, false) THEN 'ASSIGNED'
           ELSE 'NONE'
         END AS status,
         COALESCE(vs."totalVisits", 0) AS "totalVisits",
@@ -460,8 +321,7 @@ export async function getVisitors({
         COALESCE(vs."downloads", 0) AS "downloads",
         COALESCE(vs."verifiedViews", 0) AS "verifiedViews",
         vs."lastViewed" AS "lastViewed",
-        COALESCE(ia.invited_at, v."invitedAt") AS "invitedAt",
-        ia.invitation_status AS "invitationStatus",
+        v."invitedAt" AS "invitedAt",
         aa.sources AS "accessSources",
         v."createdAt" AS "createdAt",
         v."updatedAt" AS "updatedAt"
@@ -470,7 +330,6 @@ export async function getVisitors({
       LEFT JOIN view_stats vs ON vs."viewerId" = v.id
       LEFT JOIN latest_viewer_names ln ON ln."viewerId" = v.id
       LEFT JOIN access_agg aa ON aa.email_key = p.email_key
-      LEFT JOIN invite_agg ia ON ia.email_key = p.email_key
       WHERE TRUE
         ${searchCondition}
     )
@@ -555,7 +414,6 @@ export async function getVisitors({
           dataroomId,
           viewerId: null,
           isArchived: false,
-          ...(pauseStartsAt && { viewedAt: { lt: pauseStartsAt } }),
         }
       : { teamId, viewerId: null },
     _count: { _all: true },
@@ -580,7 +438,6 @@ export async function getVisitors({
     downloads: row.downloads ?? 0,
     lastViewed: row.lastViewed,
     invitedAt: row.invitedAt,
-    invitationStatus: row.invitationStatus,
     accessSources: (row.accessSources ?? []).map((source) => ({
       type: source.type as VisitorAccessSource["type"],
       name: source.name,

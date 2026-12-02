@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import React from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
 import "@/public/vendor/handsontable/handsontable.full.min.css";
-import { Brand, DataroomBrand } from "@prisma/client";
 
 import { useSafePageViewTracker } from "@/lib/tracking/safe-page-view-tracker";
 import { getTrackingOptions } from "@/lib/tracking/tracking-config";
@@ -28,13 +26,11 @@ export default function ExcelViewer({
   versionNumber,
   sheetData,
   screenshotProtectionEnabled,
-  confidentialViewEnabled,
   navData,
 }: {
   versionNumber: number;
   sheetData: SheetData[];
   screenshotProtectionEnabled: boolean;
-  confidentialViewEnabled?: boolean;
   navData: TNavData;
 }) {
   const [availableWidth, setAvailableWidth] = useState<number>(200);
@@ -65,7 +61,7 @@ export default function ExcelViewer({
   useEffect(() => {
     const script = document.createElement("script");
     script.src =
-      "https://cdnjs.cloudflare.com/ajax/libs/handsontable/6.2.2/handsontable.full.min.js";
+      "/vendor/handsontable/handsontable.full.min.js";
     script.async = true;
     script.onload = () => {
       setHandsontableLoaded(true);
@@ -316,7 +312,6 @@ export default function ExcelViewer({
           ))}
         </div>
         {screenshotProtectionEnabled ? <ScreenProtector /> : null}
-        {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         <AwayPoster
           isVisible={isInactive}
           inactivityThreshold={

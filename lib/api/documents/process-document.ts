@@ -1,42 +1,29 @@
-import type {
-  convertFilesToPdfTask,
-  convertKeynoteToPdfTask,
-} from "@/ee/features/conversions/lib/trigger/convert-files";
-import { tasks } from "@trigger.dev/sdk";
-
 import { validateExternalDocumentUrl } from "@/lib/api/documents/validate-external-url";
 import { DocumentData } from "@/lib/documents/create-document";
 import { getFeatureFlags } from "@/lib/featureFlags";
+import { enqueueDocumentProcessing } from "@/lib/jobs/documents";
 import prisma from "@/lib/prisma";
-import { processVideo } from "@/lib/trigger/optimize-video-files";
-import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
 import { getExtension } from "@/lib/utils";
 import { isMarkdownFile } from "@/lib/utils/get-content-type";
-import { conversionQueueName } from "@/lib/utils/trigger-utils";
-import { videoProcessingMode } from "@/lib/video/processing-plan";
 import { sendDocumentCreatedWebhook } from "@/lib/webhook/triggers/document-created";
 import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
 type ProcessDocumentParams = {
   documentData: DocumentData;
   teamId: string;
-  teamPlan: string;
   userId?: string;
   folderPathName?: string;
   folderId?: string | null;
   createLink?: boolean;
-  isExternalUpload?: boolean;
 };
 
 export const processDocument = async ({
   documentData,
   teamId,
-  teamPlan,
   userId,
   folderPathName,
   folderId,
   createLink = false,
-  isExternalUpload = false,
 }: ProcessDocumentParams) => {
   const {
     name,
@@ -46,7 +33,6 @@ export const processDocument = async ({
     supportedFileType,
     fileSize,
     numPages,
-    enableExcelAdvancedMode,
   } = documentData;
 
   // Get passed type property or alternatively, the file extension and save it as the type
@@ -110,7 +96,6 @@ export const processDocument = async ({
       storageType,
       ownerId: userId,
       teamId: teamId,
-      advancedExcelEnabled: enableExcelAdvancedMode,
       downloadOnly: isDownloadOnly,
       ...(createLink && {
         links: {
@@ -134,7 +119,6 @@ export const processDocument = async ({
         },
       },
       folderId: folder?.id ?? null,
-      isExternalUpload,
     },
     include: {
       links: true,
@@ -142,122 +126,22 @@ export const processDocument = async ({
     },
   });
 
-  // Trigger appropriate conversion tasks based on document type
-  // Check if it's a Keynote file (slides type with Keynote content type)
-  if (
-    type === "slides" &&
-    (contentType === "application/vnd.apple.keynote" ||
-      contentType === "application/x-iwork-keynote-sffkey")
-  ) {
-    await tasks.trigger<typeof convertKeynoteToPdfTask>(
-      "convert-keynote-to-pdf",
-      {
-        documentId: document.id,
-        documentVersionId: document.versions[0].id,
-        teamId,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-keynote`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  } else if (
-    (type === "docs" || type === "slides") &&
-    !isDownloadOnlyByExtension &&
-    !isMarkdown
-  ) {
-    await tasks.trigger<typeof convertFilesToPdfTask>(
-      "convert-files-to-pdf",
-      {
-        documentId: document.id,
-        documentVersionId: document.versions[0].id,
-        teamId,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-docs`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  }
-
-  const videoMode = videoProcessingMode({ type, contentType });
-  if (videoMode) {
-    await processVideo.trigger(
-      {
-        documentVersionId: document.versions[0].id,
-        mode: videoMode,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-${videoMode}`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  }
-
-  // skip triggering convert-pdf-to-image job for "notion" / "excel" documents
-  if (type === "pdf") {
-    await convertPdfToImageRoute.trigger(
-      {
-        documentId: document.id,
-        documentVersionId: document.versions[0].id,
-        teamId,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  }
-
-  if (type === "sheet" && enableExcelAdvancedMode) {
-    await prisma.documentVersion.update({
-      where: { id: document.versions[0].id },
-      data: { numPages: 1 },
-    });
-
-    try {
-      await fetch(
-        `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${document.id}`,
-      );
-    } catch (error) {
-      console.error("Failed to revalidate document:", error);
-      // The document is still updated, so we can continue without throwing
-    }
-  }
+  await enqueueDocumentProcessing({
+    documentId: document.id,
+    documentVersionId: document.versions[0].id,
+    teamId,
+    type,
+    contentType,
+  });
 
   // Send webhooks
   await Promise.all([
-    !isExternalUpload &&
-      sendDocumentCreatedWebhook({
-        teamId,
-        data: {
-          document_id: document.id,
-        },
-      }),
+    sendDocumentCreatedWebhook({
+      teamId,
+      data: {
+        document_id: document.id,
+      },
+    }),
     createLink &&
       sendLinkCreatedWebhook({
         teamId,

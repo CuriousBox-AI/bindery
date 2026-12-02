@@ -1,6 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
@@ -46,12 +45,6 @@ export default async function handle(
       return res.status(403).end("Unauthorized to access this team");
     }
 
-    const teamIsPaused = await isTeamPausedById(teamId);
-    if (teamIsPaused) {
-      return res.status(403).json({
-        error: "Team is currently paused. Duplicating groups is not available.",
-      });
-    }
 
     const sourceGroup = await prisma.viewerGroup.findUnique({
       where: {

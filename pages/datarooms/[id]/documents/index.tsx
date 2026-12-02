@@ -56,10 +56,8 @@ export default function Documents() {
           <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
             Manage files and folders in your data room.
             <BadgeTooltip
-              linkText="Learn more"
               content="Learn how to add and organize documents."
               key="documents"
-              link="https://www.papermark.com/help/article/create-data-room"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>
@@ -77,12 +75,10 @@ export default function Documents() {
                 <GenerateIndexButton
                   teamId={teamInfo?.currentTeam?.id!}
                   dataroomId={dataroom?.id!}
-                  disabled={dataroom?.isFrozen}
                 />
                 <RebuildIndexButton
                   teamId={teamInfo?.currentTeam?.id!}
                   dataroomId={dataroom?.id!}
-                  disabled={dataroom?.isFrozen}
                 />
                 <DownloadDataroomButton
                   teamId={teamInfo?.currentTeam?.id!}
@@ -91,15 +87,13 @@ export default function Documents() {
                 />
               </div>
               <div className="flex shrink-0 items-center gap-x-2">
-                {!dataroom?.isFrozen && (
-                  <AddDocumentDropdown
-                    isDataroom={true}
-                    dataroomId={dataroom?.id}
-                    size="sm"
-                  />
-                )}
+                <AddDocumentDropdown
+                  isDataroom={true}
+                  dataroomId={dataroom?.id}
+                  size="sm"
+                />
                 <div id="dataroom-reordering-action" className="shrink-0">
-                  {!isReordering && !dataroom?.isFrozen ? (
+                  {!isReordering ? (
                     <ResponsiveButton
                       icon={<ArrowUpDownIcon className="h-4 w-4" />}
                       text="Reorder"

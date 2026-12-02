@@ -5,7 +5,6 @@ import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { isSigningAgreement } from "@/lib/signing/agreements";
 import { CustomUser } from "@/lib/types";
 
 export default async function handle(
@@ -49,9 +48,6 @@ export default async function handle(
         id: true,
         name: true,
         contentType: true,
-        signingProvider: true,
-        signingEnvelopeId: true,
-        signingTemplateId: true,
       },
     });
 
@@ -59,25 +55,13 @@ export default async function handle(
       return res.status(404).json({ error: "Agreement not found" });
     }
 
-    const signing = isSigningAgreement(agreement);
-
     const responses = await prisma.agreementResponse.findMany({
       where: {
         agreementId,
-        ...(signing
-          ? {
-              signingStatus: {
-                in: ["SIGNED", "COMPLETED"],
-              },
-            }
-          : {}),
       },
       orderBy: [{ createdAt: "desc" }],
       select: {
         id: true,
-        signingStatus: true,
-        signingEnvelopeId: true,
-        signingExternalId: true,
         signedAt: true,
         completedAt: true,
         createdAt: true,
@@ -114,7 +98,7 @@ export default async function handle(
       },
     });
 
-    // Resolve link names for signed-but-incomplete responses that have no View, only a top-level linkId.
+    // Resolve link names for responses that have no View, only a top-level linkId.
     const orphanLinkIds = Array.from(
       new Set(
         responses
@@ -152,8 +136,6 @@ export default async function handle(
         id: agreement.id,
         name: agreement.name,
         contentType: agreement.contentType,
-        signingProvider: agreement.signingProvider,
-        isSigning: signing,
       },
       responses: responsesWithLink,
     });

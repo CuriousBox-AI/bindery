@@ -5,9 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
 import { useUploadProgress } from "@/context/upload-progress-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { DefaultPermissionStrategy } from "@prisma/client";
-import { parsePageId } from "notion-utils";
 import { toast } from "sonner";
 import { mutate } from "swr";
 import { z } from "zod";
@@ -20,10 +18,7 @@ import {
 } from "@/lib/documents/create-document";
 import { putFile } from "@/lib/files/put-file";
 import { useDataroomPermissions } from "@/lib/hooks/use-dataroom-permissions";
-import { getNotionPageIdFromSlug } from "@/lib/notion/utils";
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroom } from "@/lib/swr/use-dataroom";
-import useLimits from "@/lib/swr/use-limits";
 import {
   getSupportedContentType,
   isHtmlFile,
@@ -47,9 +42,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-import { UpgradePlanModal } from "../billing/upgrade-plan-modal";
 
 interface DataroomDocument {
   id: string;
@@ -82,7 +74,7 @@ export function AddDocumentModal({
   documentId?: string;
   setAddDocumentModalOpen?: (isOpen: boolean) => void;
   /** Initial tab shown when the modal opens. */
-  defaultTab?: "document" | "notion";
+  defaultTab?: "document";
   /** Initial upload mode within the Document tab (file picker vs. web link). */
   defaultUploadMode?: "file" | "link";
 }) {
@@ -91,11 +83,7 @@ export function AddDocumentModal({
   const [uploading, setUploading] = useState<boolean>(false);
   const [isOpen, setIsOpen] = useState<boolean | undefined>(undefined);
   const [currentFile, setCurrentFile] = useState<File | null>(null);
-  const [notionLink, setNotionLink] = useState<string | null>(null);
   const [webLink, setWebLink] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"document" | "notion">(
-    defaultTab,
-  );
   const [uploadMode, setUploadMode] = useState<"file" | "link">(
     defaultUploadMode,
   );
@@ -108,8 +96,6 @@ export function AddDocumentModal({
     }[]
   >([]);
   const teamInfo = useTeam();
-  const { canAddDocuments, limits } = useLimits();
-  const { plan, isFree, isTrial, isPaused } = usePlan();
   const { dataroom } = useDataroom();
   const { uploadTriggers } = useUploadProgress();
   const teamId = teamInfo?.currentTeam?.id as string;
@@ -119,13 +105,11 @@ export function AddDocumentModal({
   useEffect(() => {
     if (openModal) {
       setIsOpen(true);
-      // Reset to the caller-requested starting state every time we open the
-      // modal programmatically so e.g. clicking "Notion" in the +Add menu
-      // never lands on a stale "link" upload form left over from last time.
-      setActiveTab(defaultTab);
+      // Reset to the caller-requested upload mode every time we open the
+      // modal programmatically.
       setUploadMode(defaultUploadMode);
     }
-  }, [openModal, defaultTab, defaultUploadMode]);
+  }, [openModal, defaultUploadMode]);
 
   /** current folder name */
   const currentFolderPath = router.query.name as string[] | undefined;
@@ -259,40 +243,10 @@ export function AddDocumentModal({
   ): Promise<void> => {
     event.preventDefault();
 
-    // Check if team is paused
-    if (isPaused) {
-      toast.error(
-        "Your subscription is paused. Resume your subscription to upload documents.",
-        {
-          action: {
-            label: "Go to Billing",
-            onClick: () => router.push("/settings/billing"),
-          },
-        },
-      );
-      return;
-    }
-
     // Check if the file is chosen
     if (!currentFile) {
       toast.error("Please select a file to upload.");
       return; // prevent form from submitting
-    }
-
-    if (!canAddDocuments) {
-      toast.error(
-        limits?.documents
-          ? `You've reached your plan's document limit (${limits.usage?.documents}/${limits.documents} documents). Upgrade your plan to upload more.`
-          : "You have reached the maximum number of documents.",
-        {
-          action: {
-            label: "Upgrade",
-            onClick: () => router.push("/settings/billing"),
-          },
-          duration: 8000,
-        },
-      );
-      return;
     }
 
     try {
@@ -413,7 +367,6 @@ export function AddDocumentModal({
             dataroomId: dataroomId,
             $set: {
               teamId: teamId,
-              teamPlan: plan,
             },
           });
 
@@ -433,7 +386,6 @@ export function AddDocumentModal({
             teamId: teamId,
             $set: {
               teamId: teamId,
-              teamPlan: plan,
             },
           });
 
@@ -450,7 +402,6 @@ export function AddDocumentModal({
             teamId: teamId,
             $set: {
               teamId: teamId,
-              teamPlan: plan,
             },
           });
           toast.success("New document version uploaded.");
@@ -470,213 +421,10 @@ export function AddDocumentModal({
     }
   };
 
-  const createNotionFileName = () => {
-    // Extract Notion file name from the URL
-    const urlSegments = (notionLink as string).split("/")[3];
-    // Remove the last hyphen along with the Notion ID
-    const extractName = urlSegments.replace(/-([^/-]+)$/, "");
-    const notionFileName = extractName.replaceAll("-", " ") || "Notion Link";
-
-    return notionFileName;
-  };
-
-  const handleNotionUpload = async (
-    event: FormEvent<HTMLFormElement>,
-  ): Promise<void> => {
-    event.preventDefault();
-
-    // Check if team is paused
-    if (isPaused) {
-      toast.error(
-        "Your subscription is paused. Resume your subscription to upload documents.",
-        {
-          action: {
-            label: "Go to Billing",
-            onClick: () => router.push("/settings/billing"),
-          },
-        },
-      );
-      return;
-    }
-
-    if (!canAddDocuments) {
-      toast.error(
-        limits?.documents
-          ? `You've reached your plan's document limit (${limits.usage?.documents}/${limits.documents} documents). Upgrade your plan to upload more.`
-          : "You have reached the maximum number of documents.",
-        {
-          action: {
-            label: "Upgrade",
-            onClick: () => router.push("/settings/billing"),
-          },
-          duration: 8000,
-        },
-      );
-      return;
-    }
-
-    // Check if the field is empty or not
-    if (!notionLink) {
-      toast.error("Please enter a Notion link to proceed.");
-      return; // prevent form from submitting
-    }
-
-    // Validate URL format with Zod
-    const urlSchema = z.string().url();
-    const urlValidation = urlSchema.safeParse(notionLink);
-
-    if (!urlValidation.success) {
-      toast.error("Please enter a valid URL format.");
-      return;
-    }
-
-    // Try to validate the Notion page URL
-    let validateNotionPageId = parsePageId(notionLink);
-
-    // If parsePageId fails, try to get page ID from slug
-    if (validateNotionPageId === null) {
-      try {
-        const pageId = await getNotionPageIdFromSlug(notionLink);
-        validateNotionPageId = pageId || undefined;
-      } catch (slugError) {
-        toast.error("Please enter a valid Notion link to proceed.");
-        return;
-      }
-    }
-
-    if (!validateNotionPageId) {
-      toast.error("Please enter a valid Notion link to proceed.");
-      return;
-    }
-
-    try {
-      setUploading(true);
-
-      const response = await fetch(
-        `/api/teams/${teamInfo?.currentTeam?.id}/documents`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name: createNotionFileName(),
-            url: notionLink,
-            numPages: 1,
-            type: "notion",
-            createLink: false,
-            folderPathName: currentFolderPath?.join("/"),
-          }),
-        },
-      );
-
-      if (!response.ok) {
-        const { error } = await response.json();
-        toast.error(error);
-        return;
-      }
-
-      const document = await response.json();
-
-      if (isDataroom && dataroomId) {
-        const dataroomResponse = await addDocumentToDataroom({
-          documentId: document.id,
-          folderPathName: currentFolderPath?.join("/"),
-        });
-
-        if (dataroomResponse?.ok) {
-          const dataroomDocument =
-            (await dataroomResponse.json()) as DataroomDocument & {
-              dataroom: {
-                _count: { viewerGroups: number; permissionGroups: number };
-              };
-            };
-
-          await applyUnifiedPermissionsToDocument(
-            document,
-            dataroomDocument,
-            currentFolderPath,
-          );
-        }
-
-        analytics.capture("Document Added", {
-          documentId: document.id,
-          name: document.name,
-          numPages: document.numPages,
-          path: router.asPath,
-          type: "notion",
-          teamId: teamId,
-          dataroomId: dataroomId,
-          $set: {
-            teamId: teamId,
-            teamPlan: plan,
-          },
-        });
-
-        return;
-      }
-
-      if (!newVersion) {
-        toast.success("Notion Page processed. Redirecting to document page...");
-
-        analytics.capture("Document Added", {
-          documentId: document.id,
-          name: document.name,
-          fileSize: null,
-          path: router.asPath,
-          type: "notion",
-          teamId: teamId,
-          $set: {
-            teamId: teamId,
-            teamPlan: plan,
-          },
-        });
-
-        // redirect to the document page
-        router.push("/documents/" + document.id);
-      }
-    } catch (error) {
-      setUploading(false);
-      toast.error(
-        "Oops! Can't access the Notion page. Please double-check it's set to 'Public'.",
-      );
-      console.error(
-        "An error occurred while processing the Notion link: ",
-        error,
-      );
-    } finally {
-      setUploading(false);
-      setIsOpen(false);
-      setAddDocumentModalOpen && setAddDocumentModalOpen(false);
-    }
-  };
-
   const handleWebLinkUpload = async (
     event: FormEvent<HTMLFormElement>,
   ): Promise<void> => {
     event.preventDefault();
-
-    // Check if user is on a free plan (not trial)
-    if (isFree && !isTrial) {
-      toast.error("Web links are available on Pro plan and above.");
-      return;
-    }
-
-    if (!canAddDocuments) {
-      toast.error(
-        limits?.documents
-          ? `You've reached your plan's document limit (${limits.usage?.documents}/${limits.documents} documents). Upgrade your plan to upload more.`
-          : "You have reached the maximum number of documents.",
-        {
-          action: {
-            label: "Upgrade",
-            onClick: () => router.push("/settings/billing"),
-          },
-          duration: 8000,
-        },
-      );
-      return;
-    }
 
     // Check if the field is empty or not
     if (!webLink) {
@@ -762,7 +510,6 @@ export function AddDocumentModal({
           dataroomId: dataroomId,
           $set: {
             teamId: teamId,
-            teamPlan: plan,
           },
         });
 
@@ -781,7 +528,6 @@ export function AddDocumentModal({
           teamId: teamId,
           $set: {
             teamId: teamId,
-            teamPlan: plan,
           },
         });
 
@@ -801,40 +547,16 @@ export function AddDocumentModal({
 
   const clearModelStates = () => {
     currentFile !== null && setCurrentFile(null);
-    notionLink !== null && setNotionLink(null);
     webLink !== null && setWebLink(null);
     setUploadMode("file");
     setIsOpen(!isOpen);
     setAddDocumentModalOpen && setAddDocumentModalOpen(!isOpen);
   };
 
-  if (!canAddDocuments && children) {
-    if (newVersion) {
-      return (
-        <UpgradePlanModal
-          clickedPlan={PlanEnum.Pro}
-          trigger={"limit_upload_document_version"}
-        >
-          {children}
-        </UpgradePlanModal>
-      );
-    }
-    return (
-      <UpgradePlanModal
-        clickedPlan={PlanEnum.Pro}
-        trigger={"limit_upload_documents"}
-      >
-        <Button>Upgrade to Add Documents</Button>
-      </UpgradePlanModal>
-    );
-  }
-
   return (
     <>
       <Dialog open={isOpen} onOpenChange={clearModelStates}>
-        {children ? (
-          <DialogTrigger asChild>{children}</DialogTrigger>
-        ) : null}
+        {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
         <DialogContent
           className="border-none bg-transparent text-foreground shadow-none"
           isDocumentDialog
@@ -843,240 +565,145 @@ export function AddDocumentModal({
           <DialogDescription className="sr-only">
             An overlayed modal that can be clicked to upload a document
           </DialogDescription>
-          <Tabs
-            value={activeTab}
-            onValueChange={(value) =>
-              setActiveTab(value as "document" | "notion")
-            }
-          >
-            {!newVersion ? (
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="document">Document</TabsTrigger>
-                <TabsTrigger value="notion">Notion Page</TabsTrigger>
-              </TabsList>
-            ) : (
-              <TabsList className="grid w-full grid-cols-1">
-                <TabsTrigger value="document">Document</TabsTrigger>
-              </TabsList>
-            )}
-            <TabsContent value="document">
-              <Card>
-                <CardHeader className="space-y-3">
-                  <CardTitle>
-                    {newVersion ? `Upload a new version` : `Share a document`}
-                  </CardTitle>
-                  <CardDescription>
-                    {newVersion ? (
-                      `After you upload a new version, the existing links will remain unchanged.`
-                    ) : (
-                      <span>
-                        After you upload the document, create a shareable link.{" "}
-                        {isFree && !isTrial ? (
-                          <>
-                            Upload larger files and more{" "}
-                            <Link
-                              href="https://www.papermark.com/help/article/document-types"
-                              target="_blank"
-                              className="underline underline-offset-4 transition-all hover:text-muted-foreground/80 hover:dark:text-muted-foreground/80"
-                            >
-                              file types
-                            </Link>{" "}
-                            with a higher plan.
-                          </>
-                        ) : null}
-                      </span>
-                    )}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {uploadMode === "file" ? (
-                    <form
-                      encType="multipart/form-data"
-                      onSubmit={handleFileUpload}
-                      className="flex flex-col space-y-4"
+          <Card>
+            <CardHeader className="space-y-3">
+              <CardTitle>
+                {newVersion ? `Upload a new version` : `Share a document`}
+              </CardTitle>
+              <CardDescription>
+                {newVersion ? (
+                  `After you upload a new version, the existing links will remain unchanged.`
+                ) : (
+                  <span>
+                    After you upload the document, create a shareable link.
+                  </span>
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {uploadMode === "file" ? (
+                <form
+                  encType="multipart/form-data"
+                  onSubmit={handleFileUpload}
+                  className="flex flex-col space-y-4"
+                >
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
+                      <DocumentUpload
+                        currentFile={currentFile}
+                        setCurrentFile={setCurrentFile}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-center">
+                    <Button
+                      type="submit"
+                      className="w-full lg:w-1/2"
+                      disabled={uploading || !currentFile}
+                      loading={uploading}
                     >
-                      <div className="space-y-1">
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
-                          <DocumentUpload
-                            currentFile={currentFile}
-                            setCurrentFile={setCurrentFile}
-                          />
-                        </div>
-                      </div>
+                      {uploading ? "Uploading..." : "Upload Document"}
+                    </Button>
+                  </div>
 
-                      <div className="flex justify-center">
-                        <Button
-                          type="submit"
-                          className="w-full lg:w-1/2"
-                          disabled={uploading || !currentFile}
-                          loading={uploading}
-                        >
-                          {uploading ? "Uploading..." : "Upload Document"}
-                        </Button>
-                      </div>
-
-                      {!newVersion && (
-                        <div className="flex justify-center">
-                          <p className="text-sm text-muted-foreground">
-                            Want to{" "}
-                            <button
-                              type="button"
-                              className="underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
-                              disabled={!uploadTriggers}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!uploadTriggers) return;
-                                uploadTriggers.openFilesPicker();
-                                clearModelStates();
-                              }}
-                            >
-                              upload multiple files
-                            </button>{" "}
-                            or{" "}
-                            {isFree && !isTrial ? (
-                              <UpgradePlanModal
-                                clickedPlan={PlanEnum.Pro}
-                                trigger={"add_web_link_document"}
-                              >
-                                <button
-                                  type="button"
-                                  className="inline-flex items-center gap-1 underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
-                                >
-                                  share link as a document
-                                </button>
-                              </UpgradePlanModal>
-                            ) : (
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setUploadMode("link");
-                                }}
-                              >
-                                share link as a document
-                              </button>
-                            )}
-                            ?
-                          </p>
-                        </div>
-                      )}
-                    </form>
-                  ) : (
-                    <form
-                      encType="multipart/form-data"
-                      onSubmit={handleWebLinkUpload}
-                      className="flex flex-col space-y-4"
-                    >
-                      <div className="space-y-1">
-                        <Label htmlFor="web-link">Website URL</Label>
-                        <div className="mt-2">
-                          <input
-                            type="text"
-                            name="web-link"
-                            id="web-link"
-                            placeholder="https://example.com"
-                            className="flex w-full rounded-md border-0 bg-background py-1.5 text-foreground shadow-sm ring-1 ring-inset ring-input placeholder:text-muted-foreground focus:ring-2 focus:ring-inset focus:ring-gray-400 sm:text-sm sm:leading-6"
-                            value={webLink || ""}
-                            onChange={(e) => setWebLink(e.target.value)}
-                          />
-                        </div>
-                        {/* <small className="text-xs text-muted-foreground">
-                          The page will be captured and converted to a document format.
-                        </small> */}
-                      </div>
-
-                      <div className="flex justify-center">
-                        <Button
-                          type="submit"
-                          className="w-full lg:w-1/2"
-                          disabled={uploading || !webLink}
-                          loading={uploading}
-                        >
-                          {uploading ? "Saving..." : "Save Web Link"}
-                        </Button>
-                      </div>
-
-                      <div className="flex justify-center">
+                  {!newVersion && (
+                    <div className="flex justify-center">
+                      <p className="text-sm text-muted-foreground">
+                        Want to{" "}
                         <button
                           type="button"
-                          className="flex items-center gap-2 text-sm text-muted-foreground underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
+                          className="underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
+                          disabled={!uploadTriggers}
                           onClick={(e) => {
-                            e.preventDefault();
-                            setUploadMode("file");
+                            e.stopPropagation();
+                            if (!uploadTriggers) return;
+                            uploadTriggers.openFilesPicker();
+                            clearModelStates();
                           }}
                         >
-                          <svg
-                            className="h-4 w-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                            />
-                          </svg>
-                          Back to file upload
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-            {!newVersion && (
-              <TabsContent value="notion">
-                <Card>
-                  <CardHeader className="space-y-3">
-                    <CardTitle>Share a Notion Page</CardTitle>
-                    <CardDescription>
-                      After you submit the Notion link, a shareable link will be
-                      generated and copied to your clipboard. Just like with a
-                      PDF document.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    <form
-                      encType="multipart/form-data"
-                      onSubmit={handleNotionUpload}
-                      className="flex flex-col"
-                    >
-                      <div className="space-y-1 pb-8">
-                        <Label htmlFor="notion-link">Notion Page Link</Label>
-                        <div className="mt-2">
-                          <input
-                            type="text"
-                            name="notion-link"
-                            id="notion-link"
-                            placeholder="notion.site/..."
-                            className="flex w-full rounded-md border-0 bg-background py-1.5 text-foreground shadow-sm ring-1 ring-inset ring-input placeholder:text-muted-foreground focus:ring-2 focus:ring-inset focus:ring-gray-400 sm:text-sm sm:leading-6"
-                            value={notionLink || ""}
-                            onChange={(e) => setNotionLink(e.target.value)}
-                          />
-                        </div>
-                        <small className="text-xs text-muted-foreground">
-                          Your Notion page needs to be shared publicly.
-                        </small>
-                      </div>
-                      <div className="flex justify-center">
-                        <Button
-                          type="submit"
-                          className="w-full lg:w-1/2"
-                          disabled={uploading || !notionLink}
-                          loading={uploading}
+                          upload multiple files
+                        </button>{" "}
+                        or{" "}
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setUploadMode("link");
+                          }}
                         >
-                          {uploading ? "Saving..." : "Save Notion Link"}
-                        </Button>
-                      </div>
-                    </form>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            )}
-          </Tabs>
+                          share link as a document
+                        </button>
+                        ?
+                      </p>
+                    </div>
+                  )}
+                </form>
+              ) : (
+                <form
+                  encType="multipart/form-data"
+                  onSubmit={handleWebLinkUpload}
+                  className="flex flex-col space-y-4"
+                >
+                  <div className="space-y-1">
+                    <Label htmlFor="web-link">Website URL</Label>
+                    <div className="mt-2">
+                      <input
+                        type="text"
+                        name="web-link"
+                        id="web-link"
+                        placeholder="https://example.com"
+                        className="flex w-full rounded-md border-0 bg-background py-1.5 text-foreground shadow-sm ring-1 ring-inset ring-input placeholder:text-muted-foreground focus:ring-2 focus:ring-inset focus:ring-gray-400 sm:text-sm sm:leading-6"
+                        value={webLink || ""}
+                        onChange={(e) => setWebLink(e.target.value)}
+                      />
+                    </div>
+                    {/* <small className="text-xs text-muted-foreground">
+                          The page will be captured and converted to a document format.
+                        </small> */}
+                  </div>
+
+                  <div className="flex justify-center">
+                    <Button
+                      type="submit"
+                      className="w-full lg:w-1/2"
+                      disabled={uploading || !webLink}
+                      loading={uploading}
+                    >
+                      {uploading ? "Saving..." : "Save Web Link"}
+                    </Button>
+                  </div>
+
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      className="flex items-center gap-2 text-sm text-muted-foreground underline-offset-4 transition-all hover:text-gray-800 hover:underline hover:dark:text-muted-foreground/80"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setUploadMode("file");
+                      }}
+                    >
+                      <svg
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                        />
+                      </svg>
+                      Back to file upload
+                    </button>
+                  </div>
+                </form>
+              )}
+            </CardContent>
+          </Card>
         </DialogContent>
       </Dialog>
 

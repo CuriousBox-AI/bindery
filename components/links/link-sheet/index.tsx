@@ -12,7 +12,6 @@ import {
 } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { LinkAudienceType, LinkPreset, LinkType } from "@prisma/client";
 import { RefreshCwIcon } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -21,14 +20,10 @@ import { mutate } from "swr";
 import useSWR from "swr";
 
 import { useAnalytics } from "@/lib/analytics";
-import { usePlan } from "@/lib/swr/use-billing";
 import useDataroomGroups from "@/lib/swr/use-dataroom-groups";
-import { useDomains } from "@/lib/swr/use-domains";
-import useLimits from "@/lib/swr/use-limits";
 import { LinkWithViews, WatermarkConfig } from "@/lib/types";
 import { convertDataUrlToFile, fetcher, uploadImage } from "@/lib/utils";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,19 +49,15 @@ import { ButtonTooltip } from "@/components/ui/tooltip";
 import AllowNotificationSection from "./allow-notification-section";
 import { CustomFieldData } from "./custom-fields-panel";
 import { type ItemPermission } from "./dataroom-link-sheet";
-import DomainSection from "./domain-section";
 import { LinkOptions } from "./link-options";
 import InlineTagSelector from "./tags/inline-tag-selector";
 
 export const DEFAULT_LINK_PROPS = (
   linkType: Omit<LinkType, "WORKFLOW_LINK">,
   groupId: string | null = null,
-  showBanner: boolean = true,
 ) => ({
   id: null,
   name: null,
-  domain: null,
-  slug: null,
   expiresAt: null,
   password: null,
   emailProtected: true,
@@ -78,33 +69,24 @@ export const DEFAULT_LINK_PROPS = (
   enableNotification: true,
   enableFeedback: false,
   enableScreenshotProtection: false,
-  enableConfidentialView: false,
   enableCustomMetatag: false,
   metaTitle: null,
   metaDescription: null,
   metaImage: null,
   metaFavicon: null,
   welcomeMessage: null,
-  brandId: null,
-  dataroomBrandId: null,
   enableQuestion: false,
   questionText: null,
   questionType: null,
   enableAgreement: false,
   agreementId: null,
-  showBanner: showBanner,
+  showBanner: false,
   enableWatermark: false,
   watermarkConfig: null,
   audienceType: groupId ? LinkAudienceType.GROUP : LinkAudienceType.GENERAL,
   groupId: groupId,
   customFields: [],
   tags: [],
-  enableConversation: false,
-  enableAIAgents: false,
-  enableUpload: false,
-  isFileRequestOnly: false,
-  uploadFolderIds: [],
-  uploadFolders: [],
   enableIndexFile: false,
   permissions: {},
   permissionGroupId: null,
@@ -113,8 +95,6 @@ export const DEFAULT_LINK_PROPS = (
 export type DEFAULT_LINK_TYPE = {
   id: string | null;
   name: string | null;
-  domain: string | null;
-  slug: string | null;
   expiresAt: Date | null;
   password: string | null;
   emailProtected: boolean;
@@ -126,15 +106,12 @@ export type DEFAULT_LINK_TYPE = {
   enableNotification: boolean;
   enableFeedback: boolean;
   enableScreenshotProtection: boolean;
-  enableConfidentialView: boolean;
   enableCustomMetatag: boolean; // metatags
   metaTitle: string | null; // metatags
   metaDescription: string | null; // metatags
   metaImage: string | null; // metatags
   metaFavicon: string | null; // metaFavicon
   welcomeMessage: string | null; // custom welcome message
-  brandId: string | null;
-  dataroomBrandId: string | null;
   enableQuestion?: boolean; // feedback question
   questionText: string | null;
   questionType: string | null;
@@ -147,12 +124,6 @@ export type DEFAULT_LINK_TYPE = {
   groupId: string | null;
   customFields: CustomFieldData[];
   tags: string[];
-  enableConversation: boolean;
-  enableAIAgents: boolean;
-  enableUpload: boolean;
-  isFileRequestOnly: boolean;
-  uploadFolderIds: string[];
-  uploadFolders: { id: string; name: string; path?: string | null }[];
   enableIndexFile: boolean;
   permissions?: ItemPermission | null; // For dataroom links file permissions
   permissionGroupId?: string | null;
@@ -184,8 +155,6 @@ export default function LinkSheet({
   };
   const targetId = linkTargetId ?? routeId;
 
-  const { domains } = useDomains({ enabled: isOpen });
-
   const {
     viewerGroups,
     loading: isLoadingGroups,
@@ -197,12 +166,9 @@ export default function LinkSheet({
         : undefined,
   });
   const teamInfo = useTeam();
-  const { isFree, isPro, isBusiness, isDatarooms, isDataroomsPlus, isTrial } =
-    usePlan();
-  const { limits } = useLimits();
   const analytics = useAnalytics();
   const [data, setData] = useState<DEFAULT_LINK_TYPE>(
-    DEFAULT_LINK_PROPS(linkType, groupId, !isDatarooms),
+    DEFAULT_LINK_PROPS(linkType, groupId),
   );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -251,13 +217,6 @@ export default function LinkSheet({
     return validationErrorEntries.map(([key]) => labels[key] ?? key).join(", ");
   }, [validationErrorEntries]);
 
-  const isPresetsAllowed =
-    isTrial ||
-    (isPro && limits?.advancedLinkControlsOnPro) ||
-    isBusiness ||
-    isDatarooms ||
-    isDataroomsPlus;
-
   // Presets
   const { data: presets } = useSWR<LinkPreset[]>(
     teamInfo?.currentTeam?.id
@@ -270,7 +229,7 @@ export default function LinkSheet({
   );
 
   useEffect(() => {
-    setData(currentLink || DEFAULT_LINK_PROPS(linkType, groupId, !isDatarooms));
+    setData(currentLink || DEFAULT_LINK_PROPS(linkType, groupId));
   }, [currentLink]);
 
   // Handle Command+Enter (Mac) or Ctrl+Enter (Windows/Linux) to submit the form
@@ -290,11 +249,6 @@ export default function LinkSheet({
   );
 
   const handlePreviewLink = async (link: LinkWithViews) => {
-    if (link.domainId && isFree) {
-      toast.error("You need to upgrade to preview this link");
-      return;
-    }
-
     setIsLoading(true);
     const response = await fetch(`/api/links/${link.id}/preview`, {
       method: "POST",
@@ -310,7 +264,7 @@ export default function LinkSheet({
     }
 
     const { previewToken } = await response.json();
-    const previewLink = `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}?previewToken=${previewToken}`;
+    const previewLink = `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}?previewToken=${previewToken}`;
     setIsLoading(false);
     const linkElement = document.createElement("a");
     linkElement.href = previewLink;
@@ -333,8 +287,6 @@ export default function LinkSheet({
       return {
         ...prev,
         name: prev.name, // Keep existing name
-        domain: prev.domain, // Keep existing domain
-        slug: prev.slug, // Keep existing slug
         emailProtected: preset.emailProtected ?? prev.emailProtected,
         emailAuthenticated:
           preset.emailAuthenticated ?? prev.emailAuthenticated,
@@ -358,8 +310,6 @@ export default function LinkSheet({
         agreementId: preset.agreementId || prev.agreementId,
         enableScreenshotProtection:
           preset.enableScreenshotProtection || prev.enableScreenshotProtection,
-        enableConfidentialView:
-          preset.enableConfidentialView ?? prev.enableConfidentialView,
         enableNotification: !!preset.enableNotification,
         showBanner: preset.showBanner ?? prev.showBanner,
       };
@@ -515,8 +465,6 @@ export default function LinkSheet({
       const changedFields: Record<string, { from: unknown; to: unknown }> = {};
       const trackableFields: (keyof DEFAULT_LINK_TYPE)[] = [
         "name",
-        "domain",
-        "slug",
         "expiresAt",
         "emailProtected",
         "emailAuthenticated",
@@ -526,7 +474,6 @@ export default function LinkSheet({
         "enableNotification",
         "enableFeedback",
         "enableScreenshotProtection",
-        "enableConfidentialView",
         "enableCustomMetatag",
         "metaTitle",
         "metaDescription",
@@ -540,11 +487,6 @@ export default function LinkSheet({
         "enableWatermark",
         "audienceType",
         "groupId",
-        "enableConversation",
-        "enableAIAgents",
-        "enableUpload",
-        "isFileRequestOnly",
-        "uploadFolderIds",
         "enableIndexFile",
         "permissionGroupId",
         "tags",
@@ -616,7 +558,6 @@ export default function LinkSheet({
         targetId,
         linkType,
         teamId: teamInfo?.currentTeam?.id,
-        customDomain: returnedLink.domainSlug ?? null,
         changes: changedFields,
         changedProperties: Object.keys(changedFields),
       });
@@ -655,7 +596,6 @@ export default function LinkSheet({
         linkId: returnedLink.id,
         targetId,
         linkType,
-        customDomain: returnedLink.domainSlug,
       });
 
       toast.success("Link created successfully");
@@ -709,20 +649,9 @@ export default function LinkSheet({
                         <TabsTrigger value={LinkAudienceType.GENERAL}>
                           General
                         </TabsTrigger>
-                        {isDatarooms || isDataroomsPlus || isTrial ? (
-                          <TabsTrigger value={LinkAudienceType.GROUP}>
-                            Group
-                          </TabsTrigger>
-                        ) : (
-                          <UpgradePlanModal
-                            clickedPlan={PlanEnum.DataRooms}
-                            trigger="add_group_link"
-                          >
-                            <div className="inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all">
-                              Group
-                            </div>
-                          </UpgradePlanModal>
-                        )}
+                        <TabsTrigger value={LinkAudienceType.GROUP}>
+                          Group
+                        </TabsTrigger>
                       </TabsList>
                     ) : null}
 
@@ -736,7 +665,6 @@ export default function LinkSheet({
                               {/* Preset selector - compact, only when creating a
                                   new link and presets are available */}
                               {!currentLink &&
-                                isPresetsAllowed &&
                                 presets &&
                                 presets.length > 0 && (
                                   <Select onValueChange={applyPreset}>
@@ -779,14 +707,6 @@ export default function LinkSheet({
                             onChange={(e) =>
                               setData({ ...data, name: e.target.value })
                             }
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <DomainSection
-                            {...{ data, setData, domains }}
-                            linkType={linkType}
-                            editLink={!!currentLink}
                           />
                         </div>
 
@@ -878,7 +798,6 @@ export default function LinkSheet({
                               {/* Preset selector - compact, only when creating a
                                   new link and presets are available */}
                               {!currentLink &&
-                                isPresetsAllowed &&
                                 presets &&
                                 presets.length > 0 && (
                                   <Select onValueChange={applyPreset}>
@@ -932,14 +851,6 @@ export default function LinkSheet({
                             onChange={(e) =>
                               setData({ ...data, name: e.target.value })
                             }
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <DomainSection
-                            {...{ data, setData, domains }}
-                            linkType={linkType}
-                            editLink={!!currentLink}
                           />
                         </div>
 

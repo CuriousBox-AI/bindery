@@ -1,15 +1,9 @@
-import { parsePageId } from "notion-utils";
 import { z } from "zod";
 
 import {
   SUPPORTED_DOCUMENT_MIME_TYPES,
   SUPPORTED_DOCUMENT_SIMPLE_TYPES,
 } from "@/lib/constants";
-import {
-  getNotionPageIdFromSlug,
-  isCustomNotionDomain,
-  isStandardNotionHostname,
-} from "@/lib/notion/utils";
 import { isPublicHostnameLiteral } from "@/lib/utils/ssrf-protection";
 import { getSupportedContentType } from "@/lib/utils/get-content-type";
 import { sanitizePlainText } from "@/lib/utils/sanitize-html";
@@ -64,132 +58,20 @@ export const validateUrlSecurity = (url: string): boolean => {
   return validatePathSecurity(url) && validateUrlSSRFProtection(url);
 };
 
-// Custom validator for file paths - either Notion URLs or S3 storage paths
-// Note: General URLs for link type are validated at the documentUploadSchema level
-const createFilePathValidator = () => {
-  return z
-    .string()
-    .min(1, "File path is required")
-    .refine(
-      async (path) => {
-        // Case 1: Notion URLs - must start with notion domains
-        if (path.startsWith("https://")) {
-          try {
-            const urlObj = new URL(path);
-            const hostname = urlObj.hostname;
-
-            const isValidNotionDomain = isStandardNotionHostname(hostname);
-
-            // Check for vercel blob storage
-            let isVercelBlob = false;
-            if (process.env.VERCEL_BLOB_HOST) {
-              isVercelBlob = hostname.startsWith(process.env.VERCEL_BLOB_HOST);
-            }
-
-            // If it's not a standard Notion domain or Vercel blob, check if it's a custom Notion domain
-            if (!isValidNotionDomain && !isVercelBlob) {
-              try {
-                let pageId = parsePageId(path);
-                if (!pageId) {
-                  const pageIdFromSlug = await getNotionPageIdFromSlug(path);
-                  if (pageIdFromSlug) {
-                    pageId = pageIdFromSlug;
-                  }
-                }
-                return !!pageId;
-              } catch {
-                return false;
-              }
-            }
-
-            return isValidNotionDomain || isVercelBlob;
-          } catch {
-            return false;
-          }
-        }
-
-        // Case 2: file storage paths - must match pattern: <id>/doc_<someId>/<name>.<ext>
-        const s3PathPattern =
-          /^[a-zA-Z0-9_-]+\/doc_[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/;
-        return s3PathPattern.test(path);
-      },
-      {
-        message:
-          "File path must be either a Notion URL or an file storage path",
-      },
-    )
-    .refine(
-      (path) => {
-        // Additional security checks for all paths
-        return validatePathSecurity(path);
-      },
-      {
-        message: "File path contains invalid or malicious characters",
-      },
-    );
-};
+// Object keys in the storage bucket: <teamId>/doc_<id>/<name>.<ext>
+const STORAGE_PATH_PATTERN =
+  /^[a-zA-Z0-9_-]+\/doc_[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/;
 
 // File path validation schema
-export const filePathSchema = createFilePathValidator();
-
-// Dedicated Notion URL validation schema for URL updates
-export const notionUrlUpdateSchema = z
+export const filePathSchema = z
   .string()
-  .url("Invalid URL format")
-  .refine((url) => url.startsWith("https://"), {
-    message: "Notion URL must use HTTPS",
+  .min(1, "File path is required")
+  .refine((path) => STORAGE_PATH_PATTERN.test(path), {
+    message: "File path must be a file storage path",
   })
-  .refine(
-    async (url) => {
-      try {
-        const urlObj = new URL(url);
-        const hostname = urlObj.hostname;
-
-        const isValidNotionDomain = isStandardNotionHostname(hostname);
-
-        // If it's a standard Notion domain, try to extract page ID
-        if (isValidNotionDomain) {
-          let pageId = parsePageId(url);
-          if (!pageId) {
-            try {
-              const pageIdFromSlug = await getNotionPageIdFromSlug(url);
-              pageId = pageIdFromSlug || undefined;
-            } catch {
-              return false;
-            }
-          }
-          return !!pageId;
-        }
-
-        // For custom domains, try to extract and validate page ID
-        try {
-          let pageId = parsePageId(url);
-          if (!pageId) {
-            const pageIdFromSlug = await getNotionPageIdFromSlug(url);
-            pageId = pageIdFromSlug || undefined;
-          }
-          return !!pageId;
-        } catch {
-          return false;
-        }
-      } catch {
-        return false;
-      }
-    },
-    {
-      message:
-        "Must be a valid Notion URL (supports app.notion.com, notion.com, notion.so, notion.site, and custom domains)",
-    },
-  )
-  .refine(
-    (url) => {
-      // Additional security checks
-      return validatePathSecurity(url) && validateUrlSSRFProtection(url);
-    },
-    {
-      message: "URL contains invalid characters or targets internal resources",
-    },
-  );
+  .refine((path) => validatePathSecurity(path), {
+    message: "File path contains invalid or malicious characters",
+  });
 
 // Document upload validation schema with comprehensive type and content validation
 export const documentUploadSchema = z
@@ -209,7 +91,7 @@ export const documentUploadSchema = z
       .enum(["S3_PATH", "VERCEL_BLOB"], {
         errorMap: () => ({ message: "Invalid storage type" }),
       })
-      .default("VERCEL_BLOB")
+      .default("S3_PATH")
       .optional(),
     numPages: z.number().int().positive().optional(),
     type: z.enum(
@@ -234,8 +116,7 @@ export const documentUploadSchema = z
           errorMap: () => ({ message: "Unsupported content type" }),
         },
       )
-      .or(z.literal("text/html")) // Allow text/html for Notion documents
-      .nullish(), // Make contentType optional for Notion files and links
+      .nullish(), // Make contentType optional for links
     createLink: z.boolean().optional(),
     fileSize: z.number().int().positive().optional(),
   })
@@ -263,9 +144,9 @@ export const documentUploadSchema = z
   )
   .refine(
     (data) => {
-      // Skip content type validation if it's not provided (e.g., for Notion files or links)
+      // Skip content type validation if it's not provided (links)
       if (!data.contentType) {
-        return data.type === "notion" || data.type === "link";
+        return data.type === "link";
       }
 
       // For link type, content type is optional
@@ -275,11 +156,6 @@ export const documentUploadSchema = z
 
       // Validate that content type matches the declared file type
       const expectedType = getSupportedContentType(data.contentType);
-
-      // Special case for Notion documents
-      if (data.contentType === "text/html" && data.type === "notion") {
-        return true;
-      }
 
       return expectedType === data.type;
     },
@@ -295,67 +171,12 @@ export const documentUploadSchema = z
         return true;
       }
 
-      // Skip storage type validation if not provided (e.g., for Notion files)
-      if (!data.storageType) {
-        // For Notion URLs, storage type is not required
-        if (data.url.startsWith("https://")) {
-          try {
-            const urlObj = new URL(data.url);
-            const hostname = urlObj.hostname;
-            if (isStandardNotionHostname(hostname)) {
-              return true;
-            }
-
-            // Check if it's a custom Notion domain
-            try {
-              return await isCustomNotionDomain(data.url);
-            } catch {
-              return false;
-            }
-          } catch {
-            return false;
-          }
-        }
-        // For file paths without storage type, this is invalid
-        return false;
-      }
-
-      // Validate storage type consistency with path format
-      if (data.storageType === "S3_PATH") {
-        // S3_PATH should use file paths, not URLs
-        return !data.url.startsWith("https://");
-      } else if (data.storageType === "VERCEL_BLOB") {
-        // VERCEL_BLOB can use either Notion URLs or S3 paths (for migration)
-        if (data.url.startsWith("https://")) {
-          // Must be a Notion URL for VERCEL_BLOB
-          try {
-            const urlObj = new URL(data.url);
-            const hostname = urlObj.hostname;
-
-            if (isStandardNotionHostname(hostname)) {
-              return true;
-            }
-
-            // Check if it's a custom Notion domain
-            try {
-              return await isCustomNotionDomain(data.url);
-            } catch {
-              return false;
-            }
-          } catch {
-            return false;
-          }
-        }
-        // Or an S3 path (allowed for migration)
-        return /^[a-zA-Z0-9_-]+\/doc_[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/.test(
-          data.url,
-        );
-      }
-      return false;
+      // Uploaded files live in the S3-compatible bucket.
+      return data.storageType === "S3_PATH" && STORAGE_PATH_PATTERN.test(data.url);
     },
     {
       message:
-        "Storage type does not match the URL/path format, or missing storage type for non-Notion files",
+        "Storage type does not match the file path format",
       path: ["storageType"],
     },
   );

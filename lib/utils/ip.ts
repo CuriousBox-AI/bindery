@@ -26,3 +26,8 @@ export function getIpAddress(headers: {
   // Fallback to localhost
   return "127.0.0.1";
 }
+
+/** Client IP of a fetch-style Request, as reported by the reverse proxy. */
+export function getRequestIp(request: Request): string {
+  return getIpAddress(Object.fromEntries(request.headers.entries()));
+}

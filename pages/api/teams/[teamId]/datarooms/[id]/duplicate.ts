@@ -1,13 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { getLimits } from "@/ee/limits/server";
-import {
-  Dataroom,
-  DataroomBrand,
-  DataroomDocument,
-  DataroomFolder,
-} from "@prisma/client";
+import { Dataroom, DataroomDocument, DataroomFolder } from "@prisma/client";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { newId } from "@/lib/id-helper";
@@ -16,7 +9,6 @@ import prisma from "@/lib/prisma";
 interface DataroomWithContents extends Dataroom {
   documents: DataroomDocument[];
   folders: DataroomFolderWithContents[];
-  brand: Partial<DataroomBrand> | null;
 }
 
 interface DataroomFolderWithContents extends DataroomFolder {
@@ -36,7 +28,6 @@ async function fetchDataroomContents(
         where: { parentId: null }, // Only get root folders initially
         include: { documents: true },
       },
-      brand: true,
     },
   });
 
@@ -85,7 +76,6 @@ async function fetchDataroomContents(
     ...dataroom,
     documents: dataroom.documents.filter((doc) => !doc.folderId),
     folders: foldersWithContents,
-    brand: dataroom.brand,
   };
 }
 
@@ -128,26 +118,10 @@ async function duplicateFolders(
 
 // POST /api/teams/:teamId/datarooms/:id/duplicate
 const postHandler = withTeamApi(
-  async ({ req, res, teamId, userId, team }) => {
+  async ({ req, res, teamId }) => {
     const { id: dataroomId } = req.query as { id: string };
 
     try {
-      if (team.plan.includes("drtrial")) {
-        return res.status(403).json({
-          message:
-            "You've reached the limit of datarooms. Consider upgrading your plan.",
-        });
-      }
-
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. Duplicating dataroom is not available.",
-        });
-      }
-
       const dataroom = await prisma.dataroom.findUnique({
         where: {
           id: dataroomId,
@@ -160,23 +134,6 @@ const postHandler = withTeamApi(
         return res.status(404).json({ message: "Dataroom not found" });
       }
 
-      // Check if the team has reached the limit of datarooms
-      const [dataroomCount, limits] = await Promise.all([
-        prisma.dataroom.count({ where: { teamId } }),
-        getLimits({ teamId, userId }),
-      ]);
-      if (
-        limits &&
-        limits.datarooms !== null &&
-        dataroomCount >= limits.datarooms
-      ) {
-        console.log("Dataroom limit reached", limits.datarooms, dataroomCount);
-        return res.status(400).json({
-          message:
-            "You've reached the limit of datarooms. Consider upgrading your plan.",
-        });
-      }
-
       // Fetch the existing data room structure
       const dataroomContents = await fetchDataroomContents(dataroomId);
 
@@ -187,7 +144,6 @@ const postHandler = withTeamApi(
           pId: pId,
           name: dataroomContents.name + " (Copy)",
           teamId: dataroomContents.teamId,
-          brandId: dataroomContents.brandId,
           documents: {
             create: dataroomContents.documents.map((doc) => ({
               documentId: doc.documentId,
@@ -196,41 +152,6 @@ const postHandler = withTeamApi(
           folders: {
             create: [],
           },
-          brand: dataroomContents.brand
-            ? {
-                create: {
-                  logo: dataroomContents.brand.logo,
-                  hideLogo: dataroomContents.brand.hideLogo,
-                  banner: dataroomContents.brand.banner,
-                  brandColor: dataroomContents.brand.brandColor,
-                  accentColor: dataroomContents.brand.accentColor,
-                  accentButtonColor: dataroomContents.brand.accentButtonColor,
-                  applyAccentColorToDataroomView:
-                    dataroomContents.brand.applyAccentColorToDataroomView ??
-                    false,
-                  welcomeMessage: dataroomContents.brand.welcomeMessage,
-                  defaultLanguage: dataroomContents.brand.defaultLanguage,
-                  cardLayout: dataroomContents.brand.cardLayout ?? undefined,
-                  showFolderTree:
-                    dataroomContents.brand.showFolderTree ?? undefined,
-                  viewerLayoutPreset:
-                    dataroomContents.brand.viewerLayoutPreset ?? undefined,
-                  viewerHeaderStyle:
-                    dataroomContents.brand.viewerHeaderStyle ?? undefined,
-                  hideFolderIconsInMain:
-                    dataroomContents.brand.hideFolderIconsInMain ?? undefined,
-                  ctaLabel: dataroomContents.brand.ctaLabel,
-                  ctaUrl: dataroomContents.brand.ctaUrl,
-                  customLinkPreviewEnabled:
-                    dataroomContents.brand.customLinkPreviewEnabled ?? false,
-                  linkPreviewTitle: dataroomContents.brand.linkPreviewTitle,
-                  linkPreviewDescription:
-                    dataroomContents.brand.linkPreviewDescription,
-                  linkPreviewImage: dataroomContents.brand.linkPreviewImage,
-                  linkPreviewFavicon: dataroomContents.brand.linkPreviewFavicon,
-                },
-              }
-            : undefined,
         },
       });
 

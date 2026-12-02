@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { ONE_HOUR, ONE_SECOND } from "@/lib/constants";
 import { getTeamS3ClientAndConfig } from "@/lib/files/aws-client";
+import { getPresignClient } from "@/lib/files/presign";
 import { buildContentDisposition, safeSlugify } from "@/lib/utils";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -70,7 +71,7 @@ export default async function handler(
       ContentDisposition: contentDisposition,
     });
 
-    const url = await getSignedUrl(client, putObjectCommand, {
+    const url = await getSignedUrl(getPresignClient(), putObjectCommand, {
       expiresIn: ONE_HOUR / ONE_SECOND,
     });
 

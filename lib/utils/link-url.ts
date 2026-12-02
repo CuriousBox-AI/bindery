@@ -1,14 +1,4 @@
-export function constructLinkUrl(link: {
-  id: string;
-  domainId?: string | null;
-  domainSlug?: string | null;
-  slug?: string | null;
-}) {
-  if (link.domainId && link.domainSlug && link.slug) {
-    return `https://${link.domainSlug}/${link.slug}`;
-  }
-
-  return `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
+/** Public URL of a share link. */
+export function constructLinkUrl(link: { id: string }) {
+  return `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`;
 }
-
-

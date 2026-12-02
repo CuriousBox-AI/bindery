@@ -1,20 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,
@@ -43,15 +37,6 @@ export default async function handle(
 
       if (!teamAccess) {
         return res.status(401).end("Unauthorized");
-      }
-
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. New link creation is not available.",
-        });
       }
 
       const link = await prisma.link.findUnique({
@@ -133,7 +118,6 @@ export default async function handle(
           data: {
             ...rest,
             id: undefined,
-            slug: link.slug ? link.slug + "-copy" : null,
             name: newLinkName,
             watermarkConfig: link.watermarkConfig || Prisma.JsonNull,
             createdAt: undefined,

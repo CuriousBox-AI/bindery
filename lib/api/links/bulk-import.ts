@@ -1,16 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { checkRateLimit, rateLimiters } from "@/ee/features/security";
-import { getLimits } from "@/ee/limits/server";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { LinkPreset } from "@prisma/client";
-import { put } from "@vercel/blob";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { putPublicAsset } from "@/lib/files/public-assets";
 import prisma from "@/lib/prisma";
+import { ratelimit } from "@/lib/redis";
 import { CustomUser } from "@/lib/types";
 import {
   convertDataUrlToBuffer,
@@ -19,14 +17,12 @@ import {
 } from "@/lib/utils";
 import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
-// Reused from `pages/api/webhooks/services/[...path]/index.ts` so the CSV
-// importer accepts the same option set users already configure through the
-// incoming-webhooks API.
+// Bulk imports per team: 10 per hour.
+const bulkImportRateLimit = ratelimit(10, "1 h");
+
 const LinkSchema = z
   .object({
     name: z.string().optional(),
-    domain: z.string().optional(),
-    slug: z.string().optional(),
     password: z.string().optional(),
     expiresAt: z.string().optional(), // ISO-8601 date string
     emailProtected: z.boolean().optional(),
@@ -34,7 +30,6 @@ const LinkSchema = z
     allowDownload: z.boolean().optional(),
     enableNotification: z.boolean().optional(),
     enableScreenshotProtection: z.boolean().optional(),
-    enableConfidentialView: z.boolean().optional(),
     showBanner: z.boolean().optional(),
     allowList: z.array(z.string()).optional(),
     denyList: z.array(z.string()).optional(),
@@ -99,10 +94,7 @@ export async function handleBulkLinkImport(
   // Rate limit bulk imports per team to prevent abuse. Keyed by teamId so
   // multiple users on the same team share the budget and a single user
   // cannot bypass it by switching IPs.
-  const rateLimitResult = await checkRateLimit(
-    rateLimiters.bulkLinkImport,
-    `team:${teamId}`,
-  );
+  const rateLimitResult = await bulkImportRateLimit.limit(`team:${teamId}`);
   if (!rateLimitResult.success) {
     return res.status(429).json({
       error:
@@ -111,12 +103,6 @@ export async function handleBulkLinkImport(
     });
   }
 
-  const teamIsPaused = await isTeamPausedById(teamId);
-  if (teamIsPaused) {
-    return res.status(403).json({
-      error: "Team is currently paused. New link creation is not available.",
-    });
-  }
 
   const validation = RequestBodySchema.safeParse(req.body);
   if (!validation.success) {
@@ -141,109 +127,23 @@ export async function handleBulkLinkImport(
   } else {
     const dataroom = await prisma.dataroom.findUnique({
       where: { id: targetId, teamId },
-      select: { id: true, isFrozen: true },
+      select: { id: true },
     });
     if (!dataroom) {
       return res.status(404).json({ error: "Dataroom not found" });
     }
-    if (dataroom.isFrozen) {
-      return res.status(403).json({
-        error: "This data room is frozen. Cannot create new links.",
-      });
-    }
   }
 
-  // Enforce the team's plan link limit. We compute remaining capacity once
-  // up front, then track creations locally so a single CSV cannot exceed
-  // the cap (rows beyond the cap are returned as per-row errors).
-  const limits = await getLimits({ teamId, userId });
-  const linkLimit = limits?.links;
-  const currentLinkCount = limits?.usage?.links ?? 0;
-  const isUnlimited =
-    linkLimit === undefined || linkLimit === null || !Number.isFinite(linkLimit);
-  const remainingCapacity = isUnlimited
-    ? Number.POSITIVE_INFINITY
-    : Math.max(0, (linkLimit as number) - currentLinkCount);
-
-  if (remainingCapacity === 0) {
-    return res.status(403).json({
-      error: `You have reached your plan's link limit of ${linkLimit}. Upgrade your plan to create more links.`,
-    });
-  }
-
-  // Pre-resolve presets and domains once per request to avoid duplicate
-  // lookups across rows.
+  // Pre-resolve presets once per request to avoid duplicate lookups across rows.
   const presetCache = new Map<string, CachedPreset>();
-  const domainCache = new Map<string, { id: string } | null>();
 
   const results: BulkResult[] = [];
-  let createdCount = 0;
 
   for (let i = 0; i < links.length; i++) {
     const row = links[i];
     const rowNumber = i + 1;
 
-    if (createdCount >= remainingCapacity) {
-      results.push({
-        row: rowNumber,
-        name: row.name,
-        status: "error",
-        error: `Link limit reached. Your plan allows ${linkLimit} link${
-          linkLimit === 1 ? "" : "s"
-        }. Upgrade your plan to create more links.`,
-      });
-      continue;
-    }
-
     try {
-      // Validate domain + slug pairing when provided.
-      let domainId: string | null = null;
-      if (row.domain && row.slug) {
-        const domainCacheKey = `${teamId}:${row.domain}`;
-        let domain = domainCache.get(domainCacheKey);
-        if (domain === undefined) {
-          domain = await prisma.domain.findUnique({
-            where: { slug: row.domain, teamId },
-            select: { id: true },
-          });
-          domainCache.set(domainCacheKey, domain);
-        }
-        if (!domain) {
-          results.push({
-            row: rowNumber,
-            name: row.name,
-            status: "error",
-            error: "Domain not found or not associated with this team",
-          });
-          continue;
-        }
-        domainId = domain.id;
-
-        const existingLink = await prisma.link.findUnique({
-          where: {
-            domainSlug_slug: { slug: row.slug, domainSlug: row.domain },
-          },
-          select: { id: true },
-        });
-        if (existingLink) {
-          results.push({
-            row: rowNumber,
-            name: row.name,
-            status: "error",
-            error: "The link with this domain and slug already exists",
-          });
-          continue;
-        }
-      } else if (row.domain || row.slug) {
-        results.push({
-          row: rowNumber,
-          name: row.name,
-          status: "error",
-          error: "Both 'domain' and 'slug' must be provided together",
-        });
-        continue;
-      }
-
       // Resolve preset (cached).
       let preset: LinkPreset | null = null;
       let metaImage: string | null = null;
@@ -261,24 +161,24 @@ export async function handleBulkLinkImport(
 
           if (preset?.enableCustomMetaTag) {
             if (preset.metaImage && isDataUrl(preset.metaImage)) {
-              const { buffer, filename } = convertDataUrlToBuffer(
+              const { buffer, filename, mimeType } = convertDataUrlToBuffer(
                 preset.metaImage,
               );
-              const blob = await put(filename, buffer, {
-                access: "public",
-                addRandomSuffix: true,
+              metaImage = await putPublicAsset({
+                buffer,
+                contentType: mimeType,
+                fileName: filename,
               });
-              metaImage = blob.url;
             }
             if (preset.metaFavicon && isDataUrl(preset.metaFavicon)) {
-              const { buffer, filename } = convertDataUrlToBuffer(
+              const { buffer, filename, mimeType } = convertDataUrlToBuffer(
                 preset.metaFavicon,
               );
-              const blob = await put(filename, buffer, {
-                access: "public",
-                addRandomSuffix: true,
+              metaFavicon = await putPublicAsset({
+                buffer,
+                contentType: mimeType,
+                fileName: filename,
               });
-              metaFavicon = blob.url;
             }
           }
 
@@ -306,23 +206,17 @@ export async function handleBulkLinkImport(
         userId,
         targetId,
         linkType,
-        domainId,
         preset,
         metaImage,
         metaFavicon,
       });
-
-      createdCount++;
 
       results.push({
         row: rowNumber,
         name: row.name ?? newLink.name ?? undefined,
         status: "success",
         linkId: newLink.id,
-        linkUrl:
-          newLink.domainSlug && newLink.slug
-            ? `https://${newLink.domainSlug}/${newLink.slug}`
-            : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${newLink.id}`,
+        linkUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${newLink.id}`,
       });
 
       waitUntil(
@@ -364,7 +258,6 @@ async function createLinkFromRow({
   userId,
   targetId,
   linkType,
-  domainId,
   preset,
   metaImage,
   metaFavicon,
@@ -374,7 +267,6 @@ async function createLinkFromRow({
   userId: string;
   targetId: string;
   linkType: "DOCUMENT_LINK" | "DATAROOM_LINK";
-  domainId: string | null;
   preset: LinkPreset | null;
   metaImage: string | null;
   metaFavicon: string | null;
@@ -406,9 +298,6 @@ async function createLinkFromRow({
       ownerId: userId,
       name: row.name ?? null,
       password: hashedPassword,
-      domainId,
-      domainSlug: row.domain || null,
-      slug: row.slug || null,
       expiresAt: expiresAtDate,
       emailProtected: row.emailProtected ?? preset?.emailProtected ?? false,
       emailAuthenticated:
@@ -417,8 +306,6 @@ async function createLinkFromRow({
       enableNotification:
         row.enableNotification ?? preset?.enableNotification ?? false,
       enableScreenshotProtection: row.enableScreenshotProtection,
-      enableConfidentialView:
-        row.enableConfidentialView ?? preset?.enableConfidentialView,
       showBanner: row.showBanner ?? preset?.showBanner ?? false,
       allowList: row.allowList ?? preset?.allowList,
       denyList: row.denyList ?? preset?.denyList,

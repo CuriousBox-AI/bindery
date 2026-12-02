@@ -55,7 +55,7 @@ export default async function handle(
             some: { userId },
           },
         },
-        select: { id: true, pauseStartsAt: true },
+        select: { id: true },
       });
 
       if (!team) {
@@ -80,7 +80,6 @@ export default async function handle(
         sortOrder,
         query,
         status,
-        pauseStartsAt: team.pauseStartsAt,
       });
 
       const viewerIds = visitors
@@ -96,9 +95,6 @@ export default async function handle(
               viewerId: { in: viewerIds },
               viewType: "DATAROOM_VIEW",
               isArchived: false,
-              ...(team.pauseStartsAt && {
-                viewedAt: { lt: team.pauseStartsAt },
-              }),
             },
             orderBy: { viewedAt: "desc" },
             select: {
@@ -146,7 +142,7 @@ export default async function handle(
           );
 
         const blockedLinks = namesFor(["DENY_LIST"]);
-        const grantedLinks = namesFor(["ALLOW_LIST", "INVITATION"]);
+        const grantedLinks = namesFor(["ALLOW_LIST"]);
 
         // People who have not visited fall back to the link that granted,
         // invited, or blocked them.

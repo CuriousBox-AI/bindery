@@ -2,16 +2,13 @@ import Link from "next/link";
 
 import { Dispatch, SetStateAction, useMemo, useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
 import { CircleHelpIcon, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { useTags } from "@/lib/swr/use-tags";
 import { TagColorProps } from "@/lib/types";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -68,15 +65,9 @@ export default function DataroomTagSection({
   const [selectedValues, setSelectedValues] = useState<string[]>(
     initialTags?.map((t) => t.tag.id) || [],
   );
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const { isFree } = usePlan();
 
-  const {
-    tagCount,
-    tags: availableTags,
-    loading: loadingTags,
-  } = useTags({
+  const { tags: availableTags, loading: loadingTags } = useTags({
     query: {
       sortBy: "createdAt",
       sortOrder: "desc",
@@ -135,12 +126,6 @@ export default function DataroomTagSection({
   };
 
   const createTag = async (tag: string) => {
-    if (isFree && tagCount && tagCount >= 5) {
-      setShowUpgradeModal(true);
-      toast.error("You have reached the maximum number of tags.");
-      return false;
-    }
-
     const res = await fetch(`/api/teams/${teamId}/tags`, {
       method: "POST",
       headers: {
@@ -225,14 +210,6 @@ export default function DataroomTagSection({
           </p>
         </CardFooter>
       </Card>
-      {showUpgradeModal && (
-        <UpgradePlanModal
-          clickedPlan={PlanEnum.Pro}
-          trigger="create_tag"
-          open={showUpgradeModal}
-          setOpen={setShowUpgradeModal}
-        />
-      )}
     </>
   );
 }

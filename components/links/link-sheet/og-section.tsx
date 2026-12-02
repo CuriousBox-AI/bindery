@@ -15,25 +15,15 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { DEFAULT_LINK_TYPE } from ".";
 import LinkItem from "./link-item";
-import { LinkUpgradeOptions } from "./link-options";
 
 export default function OGSection({
   data,
   setData,
-  isAllowed,
-  handleUpgradeStateChange,
   editLink,
   presets,
 }: {
   data: DEFAULT_LINK_TYPE;
   setData: React.Dispatch<React.SetStateAction<DEFAULT_LINK_TYPE>>;
-  isAllowed: boolean;
-  handleUpgradeStateChange: ({
-    state,
-    trigger,
-    plan,
-    highlightItem,
-  }: LinkUpgradeOptions) => void;
   editLink: boolean;
   presets: LinkPreset | null;
 }) {
@@ -139,19 +129,8 @@ export default function OGSection({
       <LinkItem
         tooltipContent="Customize how your links look when shared."
         title="Custom link preview"
-        link="https://www.papermark.com/help/article/change-social-media-cards"
         enabled={enableCustomMetatag}
         action={handleCustomMetatag}
-        isAllowed={isAllowed}
-        requiredPlan="Business"
-        upgradeAction={() =>
-          handleUpgradeStateChange({
-            state: true,
-            trigger: "link_sheet_og_section",
-            plan: "Business",
-            highlightItem: ["custom-social-cards"],
-          })
-        }
         resetAction={resetMetatags}
       />
 
@@ -406,7 +385,7 @@ export default function OGSection({
                 id="title"
                 maxLength={120}
                 className="focus:ring-inset"
-                placeholder={`Papermark - open-source document sharing infrastructure.`}
+                placeholder={`Bindery`}
                 value={metaTitle || ""}
                 onChange={(e) => {
                   setData({ ...data, metaTitle: e.target.value });
@@ -437,7 +416,7 @@ export default function OGSection({
                 rows={3}
                 maxLength={240}
                 className="focus:ring-inset"
-                placeholder={`Papermark is an open-source document sharing infrastructure for modern teams.`}
+                placeholder={`Secure document sharing`}
                 value={metaDescription || ""}
                 onChange={(e) => {
                   setData({

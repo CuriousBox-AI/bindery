@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 
-import { Brand, DataroomBrand } from "@prisma/client";
 import { useTranslation } from "react-i18next";
 import { useDebouncedCallback } from "use-debounce";
 
@@ -20,14 +19,12 @@ import { useAccessFormTheme } from "./access-form-theme";
 export default function EmailSection({
   data,
   setData,
-  brand,
   disableEditEmail,
   hideFooterOnAccessForm,
   onValidationChange,
 }: {
   data: DEFAULT_ACCESS_FORM_TYPE;
   setData: Dispatch<SetStateAction<DEFAULT_ACCESS_FORM_TYPE>>;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
   disableEditEmail?: boolean;
   hideFooterOnAccessForm?: boolean;
   onValidationChange: (isValid: boolean) => void;
@@ -44,7 +41,7 @@ export default function EmailSection({
     }
 
     // Load email from localStorage when the component mounts
-    const storedEmail = window.localStorage.getItem("papermark.email");
+    const storedEmail = window.localStorage.getItem("bindery.email");
     if (storedEmail) {
       setData((prevData) => ({
         ...prevData,
@@ -55,14 +52,18 @@ export default function EmailSection({
 
   const handleInvalid = (e: React.InvalidEvent<HTMLInputElement>) => {
     e.preventDefault(); // Prevent default browser validation popup
-    setEmailError(t("fields.email.errorInvalid", "Please enter a valid email address"));
+    setEmailError(
+      t("fields.email.errorInvalid", "Please enter a valid email address"),
+    );
   };
 
   const debouncedValidation = useDebouncedCallback(
     (value: string) => {
       const isValid = !value || validateEmail(value);
       if (isDirty && value && !isValid) {
-        setEmailError(t("fields.email.errorInvalid", "Please enter a valid email address"));
+        setEmailError(
+          t("fields.email.errorInvalid", "Please enter a valid email address"),
+        );
       } else {
         setEmailError(null);
       }
@@ -81,7 +82,7 @@ export default function EmailSection({
     // Update the state
     setData({ ...data, email: newEmail });
     // Store in localStorage
-    window.localStorage.setItem("papermark.email", newEmail);
+    window.localStorage.setItem("bindery.email", newEmail);
 
     // Optional: Clear error if input becomes valid
     if (e.target.validity.valid) {
@@ -94,7 +95,9 @@ export default function EmailSection({
     const value = e.target.value;
     const isValid = !value || validateEmail(value);
     if (value && !isValid) {
-      setEmailError(t("fields.email.errorInvalid", "Please enter a valid email address"));
+      setEmailError(
+        t("fields.email.errorInvalid", "Please enter a valid email address"),
+      );
     }
     onValidationChange?.(isValid);
   };

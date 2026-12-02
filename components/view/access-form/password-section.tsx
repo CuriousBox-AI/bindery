@@ -1,7 +1,6 @@
 import { Dispatch, SetStateAction, useState } from "react";
 import type { CSSProperties } from "react";
 
-import { Brand, DataroomBrand } from "@prisma/client";
 import { useTranslation } from "react-i18next";
 
 import Eye from "@/components/shared/icons/eye";
@@ -13,12 +12,10 @@ import { useAccessFormTheme } from "./access-form-theme";
 export default function PasswordSection({
   data,
   setData,
-  brand,
   disableEditPassword,
 }: {
   data: DEFAULT_ACCESS_FORM_TYPE;
   setData: Dispatch<SetStateAction<DEFAULT_ACCESS_FORM_TYPE>>;
-  brand?: Partial<Brand> | Partial<DataroomBrand> | null;
   disableEditPassword?: boolean;
 }) {
   const { password } = data;

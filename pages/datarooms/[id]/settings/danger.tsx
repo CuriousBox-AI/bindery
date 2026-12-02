@@ -1,7 +1,3 @@
-import { useTeam } from "@/context/team-context";
-import FreezeSettings from "@/ee/features/dataroom-freeze/components/freeze-settings";
-
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroom } from "@/lib/swr/use-dataroom";
 
 import DeleteDataroom from "@/components/datarooms/settings/delete-dataroom";
@@ -9,15 +5,10 @@ import AppLayout from "@/components/layouts/app";
 
 export default function DangerZone() {
   const { dataroom } = useDataroom();
-  const teamInfo = useTeam();
-  const teamId = teamInfo?.currentTeam?.id;
-  const { isBusiness, isDatarooms, isDataroomsPlus, isTrial } = usePlan();
 
   if (!dataroom) {
     return <div>Loading...</div>;
   }
-
-  const canDelete = isBusiness || isDatarooms || isDataroomsPlus || isTrial;
 
   return (
     <AppLayout>
@@ -32,22 +23,10 @@ export default function DangerZone() {
         </div>
 
         <div className="grid gap-6">
-          <FreezeSettings
+          <DeleteDataroom
             dataroomId={dataroom.id}
             dataroomName={dataroom.name}
-            isFrozen={dataroom.isFrozen}
-            frozenAt={dataroom.frozenAt}
-            frozenByUser={dataroom.frozenByUser ?? null}
-            freezeArchiveUrl={dataroom.freezeArchiveUrl}
-            freezeArchiveHash={dataroom.freezeArchiveHash}
           />
-
-          {canDelete ? (
-            <DeleteDataroom
-              dataroomId={dataroom.id}
-              dataroomName={dataroom.name}
-            />
-          ) : null}
         </div>
       </main>
     </AppLayout>

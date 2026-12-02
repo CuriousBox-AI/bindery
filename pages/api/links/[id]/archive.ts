@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { getServerSession } from "next-auth/next";
 
 import { dashboardLinkInclude } from "@/lib/api/links/dashboard-include";
@@ -10,10 +10,6 @@ import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
 import { authOptions } from "../../auth/[...nextauth]";
-
-export const config = {
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,
@@ -57,19 +53,11 @@ export default async function handle(
         where: { id, teamId, deletedAt: null },
         select: {
           linkType: true,
-          dataroom: { select: { isFrozen: true } },
         },
       });
 
       if (!link) {
         return res.status(404).json({ error: "Link not found" });
-      }
-
-      if (link.dataroom?.isFrozen) {
-        return res.status(403).json({
-          error:
-            "This data room is frozen. You cannot change link status for a frozen data room.",
-        });
       }
 
       const updatedLink = await prisma.link.update({

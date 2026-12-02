@@ -10,25 +10,15 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { DEFAULT_LINK_TYPE } from ".";
 import LinkItem from "./link-item";
-import { LinkUpgradeOptions } from "./link-options";
 
 export default function DenyListSection({
   data,
   setData,
-  isAllowed,
-  handleUpgradeStateChange,
   presets,
   setValidationError,
 }: {
   data: DEFAULT_LINK_TYPE;
   setData: React.Dispatch<React.SetStateAction<DEFAULT_LINK_TYPE>>;
-  isAllowed: boolean;
-  handleUpgradeStateChange: ({
-    state,
-    trigger,
-    plan,
-    highlightItem,
-  }: LinkUpgradeOptions) => void;
   presets: LinkPreset | null;
   setValidationError?: (key: string, errors: string[]) => void;
 }) {
@@ -72,11 +62,11 @@ export default function DenyListSection({
   }, [emailProtected, enabled, setData]);
 
   useEffect(() => {
-    if (isAllowed && presets?.denyList && presets.denyList.length > 0) {
+    if (presets?.denyList && presets.denyList.length > 0) {
       setEnabled(true);
       setDenyListInput(presets.denyList?.join("\n") || "");
     }
-  }, [presets, isAllowed]);
+  }, [presets]);
 
   const handleEnableDenyList = () => {
     const updatedEnabled = !enabled;
@@ -118,18 +108,7 @@ export default function DenyListSection({
           title="Block specified viewers"
           tooltipContent="Prevent certain users from accessing the content. Enter blocked emails or domains."
           enabled={enabled}
-          link="https://www.papermark.com/help/article/block-list"
           action={handleEnableDenyList}
-          isAllowed={isAllowed}
-          requiredPlan="business"
-          upgradeAction={() =>
-            handleUpgradeStateChange({
-              state: true,
-              trigger: "link_sheet_denylist_section",
-              plan: "Business",
-              highlightItem: ["allow-block"],
-            })
-          }
         />
 
         {enabled && (
@@ -141,7 +120,7 @@ export default function DenyListSection({
               className="focus:ring-inset"
               rows={5}
               placeholder={`Enter blocked emails/domains separated by comma, semicolon, or new line, e.g.
-marc@papermark.com
+jane@example.com
 @example.org`}
               value={denyListInput}
               onChange={handleDenyListChange}

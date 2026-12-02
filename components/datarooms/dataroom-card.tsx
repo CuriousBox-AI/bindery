@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 
 import { formatDistanceToNow } from "date-fns";
-import { SnowflakeIcon } from "lucide-react";
 
 import { TagColorProps } from "@/lib/types";
 
@@ -31,7 +30,6 @@ type DataroomWithDetails = {
   id: string;
   name: string;
   internalName?: string | null;
-  isFrozen?: boolean;
   _count: {
     documents: number;
     views: number;
@@ -72,12 +70,12 @@ export default function DataroomCard({ dataroom }: DataroomCardProps) {
       <Link href={`/datarooms/${dataroom.id}/documents`}>
         <CardHeader>
           <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
+            <div className="min-w-0 flex-1">
               <CardTitle className="truncate text-lg">
                 {dataroom.internalName || dataroom.name}
               </CardTitle>
               {dataroom.internalName && (
-                <p className="truncate text-sm text-muted-foreground mt-0.5">
+                <p className="mt-0.5 truncate text-sm text-muted-foreground">
                   {dataroom.name}
                 </p>
               )}
@@ -90,36 +88,25 @@ export default function DataroomCard({ dataroom }: DataroomCardProps) {
                       className="flex items-center gap-1.5"
                       onClick={(e) => e.preventDefault()}
                     >
-                      {dataroom.isFrozen ? (
-                        <>
-                          <SnowflakeIcon className="h-3.5 w-3.5 text-blue-500" />
-                          <span className="text-xs text-blue-600">Frozen</span>
-                        </>
-                      ) : (
-                        <>
-                          <div
-                            className={`h-2 w-2 rounded-full ${
-                              isActive ? "bg-green-500" : "bg-gray-400"
-                            }`}
-                          />
-                          <span
-                            className={`text-xs ${
-                              isActive ? "text-green-600" : "text-gray-500"
-                            }`}
-                          >
-                            {isActive ? "Active" : "Inactive"}
-                          </span>
-                        </>
-                      )}
+                      <div
+                        className={`h-2 w-2 rounded-full ${
+                          isActive ? "bg-green-500" : "bg-gray-400"
+                        }`}
+                      />
+                      <span
+                        className={`text-xs ${
+                          isActive ? "text-green-600" : "text-gray-500"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Inactive"}
+                      </span>
                     </div>
                   </TooltipTrigger>
                   <TooltipContent>
                     <p>
-                      {dataroom.isFrozen
-                        ? "Data room is frozen"
-                        : isActive
-                          ? "Dataroom has active links"
-                          : "No active links"}
+                      {isActive
+                        ? "Dataroom has active links"
+                        : "No active links"}
                     </p>
                   </TooltipContent>
                 </Tooltip>

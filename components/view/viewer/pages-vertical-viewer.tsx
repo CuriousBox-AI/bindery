@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useRef, useState } from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 import { useDisablePullToRefresh } from "@/lib/hooks/use-disable-pull-to-refresh";
@@ -71,7 +70,6 @@ export default function PagesVerticalViewer({
   pages,
   feedbackEnabled,
   screenshotProtectionEnabled,
-  confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
   enableQuestion = false,
@@ -92,7 +90,6 @@ export default function PagesVerticalViewer({
   }[];
   feedbackEnabled: boolean;
   screenshotProtectionEnabled: boolean;
-  confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
   enableQuestion?: boolean | null;
@@ -107,12 +104,12 @@ export default function PagesVerticalViewer({
   navData: TNavData;
   ensurePagesLoaded?: (currentPage: number) => void;
 }) {
-  const { linkId, documentId, viewId, isPreview, dataroomId, brand } = navData;
+  const { linkId, documentId, viewId, isPreview, dataroomId } = navData;
   const { isMobile, isTablet } = useMediaQuery();
 
   // Viewer's chosen background color; fills the fullscreen background and tints
   // the browser chrome instead of a hard black.
-  const viewerBackgroundColor = brand?.accentColor || "rgb(3, 7, 18)";
+  const viewerBackgroundColor = "rgb(3, 7, 18)";
 
   const router = useRouter();
   const {
@@ -735,7 +732,13 @@ export default function PagesVerticalViewer({
 
     const raf = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(raf);
-  }, [rotation, isFullscreen, isPseudoFullscreen, containerWidth, containerHeight]);
+  }, [
+    rotation,
+    isFullscreen,
+    isPseudoFullscreen,
+    containerWidth,
+    containerHeight,
+  ]);
 
   const handleZoomIn = () => {
     setScale((prev) => Math.min(prev + 0.25, 3)); // Max zoom 3x
@@ -790,7 +793,8 @@ export default function PagesVerticalViewer({
   // this overlay is the only way to rotate or exit and must stay regardless of
   // the viewport breakpoint — an iPhone rotated to landscape reports > 640px,
   // which flips `isMobile` to false and would otherwise strand the viewer.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   return (
     <div
@@ -1091,7 +1095,6 @@ export default function PagesVerticalViewer({
                           style={{ height: "calc(100dvh - 64px)" }}
                         >
                           <Question
-                            accentColor={brand?.accentColor}
                             feedback={feedback}
                             viewId={viewId}
                             submittedFeedback={submittedFeedback}
@@ -1159,12 +1162,6 @@ export default function PagesVerticalViewer({
             ) : null}
 
             {screenshotProtectionEnabled ? <ScreenProtector /> : null}
-            {confidentialViewEnabled ? (
-              <ConfidentialViewOverlay
-                navbarAbove={!isPseudoFullscreen && rotation === 0}
-                rotation={rotation}
-              />
-            ) : null}
             {showPoweredByBanner ? <PoweredBy linkId={linkId} /> : null}
             <AwayPoster
               isVisible={isInactive}

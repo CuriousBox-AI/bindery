@@ -1,22 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import type { convertFilesToPdfTask } from "@/ee/features/conversions/lib/trigger/convert-files";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { tasks } from "@trigger.dev/sdk";
 import { getServerSession } from "next-auth/next";
 
-import { hashToken } from "@/lib/api/auth/token";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
-import { processVideo } from "@/lib/trigger/optimize-video-files";
-import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
+import { enqueueDocumentProcessing } from "@/lib/jobs/documents";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
-import { isMarkdownFile } from "@/lib/utils/get-content-type";
-import { conversionQueueName } from "@/lib/utils/trigger-utils";
-import { videoProcessingMode } from "@/lib/video/processing-plan";
 import { documentUploadSchema } from "@/lib/zod/url-validation";
 
 export default async function handle(
@@ -30,35 +22,11 @@ export default async function handle(
       id: string;
     };
 
-    // Check for API token first, then fall back to session auth
-    const authHeader = req.headers.authorization;
-    let userId: string;
-
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "");
-      const hashedToken = hashToken(token);
-
-      const restrictedToken = await prisma.restrictedToken.findUnique({
-        where: { hashedKey: hashedToken },
-        select: { userId: true, teamId: true },
-      });
-
-      if (!restrictedToken) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      if (restrictedToken.teamId !== teamId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      userId = restrictedToken.userId;
-    } else {
-      const session = await getServerSession(req, res, authOptions);
-      if (!session) {
-        return res.status(401).end("Unauthorized");
-      }
-      userId = (session.user as CustomUser).id;
+    const session = await getServerSession(req, res, authOptions);
+    if (!session) {
+      return res.status(401).end("Unauthorized");
     }
+    const userId = (session.user as CustomUser).id;
 
     // Scoped members may only add versions to documents in their rooms.
     if (await enforceDocumentMemberScope({ userId, teamId, documentId, res })) {
@@ -95,9 +63,7 @@ export default async function handle(
             },
           },
         },
-        select: {
-          plan: true,
-        },
+        select: { id: true },
       });
 
       if (!team) {
@@ -113,15 +79,6 @@ export default async function handle(
         }
       }
 
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. New document uploads are not available.",
-        });
-      }
-
       const document = await prisma.document.findUnique({
         where: {
           id: documentId,
@@ -129,7 +86,6 @@ export default async function handle(
         },
         select: {
           id: true,
-          advancedExcelEnabled: true,
           versions: {
             orderBy: { createdAt: "desc" },
             take: 1,
@@ -153,7 +109,7 @@ export default async function handle(
           originalFile: url,
           type: type,
           storageType,
-          numPages: document?.advancedExcelEnabled ? 1 : numPages,
+          numPages,
           isPrimary: true,
           versionNumber: currentVersionNumber + 1,
           contentType,
@@ -172,78 +128,14 @@ export default async function handle(
         },
       });
 
-      const isDownloadOnlyByExtension =
-        /\.(log|err|prj|jgw|tif|tiff|ecw|bak)$/i.test(url);
-
-      const isMarkdown = isMarkdownFile({ name: url, contentType });
-
-      if (
-        (type === "docs" || type === "slides") &&
-        !isDownloadOnlyByExtension &&
-        !isMarkdown
-      ) {
-        await tasks.trigger<typeof convertFilesToPdfTask>(
-          "convert-files-to-pdf",
-          {
-            documentVersionId: version.id,
-            teamId,
-            documentId,
-          },
-          {
-            idempotencyKey: `${teamId}-${version.id}-docs`,
-            tags: [
-              `team_${teamId}`,
-              `document_${documentId}`,
-              `version:${version.id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
-
-      const videoMode = videoProcessingMode({ type, contentType });
-      if (videoMode) {
-        await processVideo.trigger(
-          {
-            documentVersionId: version.id,
-            mode: videoMode,
-          },
-          {
-            idempotencyKey: `${teamId}-${version.id}-${videoMode}`,
-            tags: [
-              `team_${teamId}`,
-              `document_${documentId}`,
-              `version:${version.id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
-
-      // trigger document uploaded event to trigger convert-pdf-to-image job
-      if (type === "pdf") {
-        await convertPdfToImageRoute.trigger(
-          {
-            documentId: documentId,
-            documentVersionId: version.id,
-            teamId,
-            // docId: version.file.split("/")[1], // Extract doc_xxxx from teamId/doc_xxxx/filename
-            versionNumber: version.versionNumber,
-          },
-          {
-            idempotencyKey: `${teamId}-${version.id}`,
-            tags: [
-              `team_${teamId}`,
-              `document_${documentId}`,
-              `version:${version.id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
+      await enqueueDocumentProcessing({
+        documentId,
+        documentVersionId: version.id,
+        teamId,
+        type,
+        contentType,
+        versionNumber: version.versionNumber,
+      });
 
       res.status(200).json({ id: documentId });
     } catch (error) {

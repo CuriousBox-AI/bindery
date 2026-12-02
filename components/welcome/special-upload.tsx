@@ -192,7 +192,7 @@ export default function DeckGeneratorUpload() {
     }
 
     copyToClipboard(
-      `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${currentLinkId}`,
+      `${process.env.NEXT_PUBLIC_BASE_URL}/view/${currentLinkId}`,
       "Link copied to clipboard. Redirecting to document page...",
     );
 
@@ -265,12 +265,12 @@ export default function DeckGeneratorUpload() {
                   className="px-0 text-xs font-normal text-muted-foreground underline hover:text-gray-700"
                   onClick={async () => {
                     const response = await fetch(
-                      "/_example/papermark-example-document.pdf",
+                      "/_example/bindery-example-document.pdf",
                     );
                     const blob = await response.blob();
                     const file = new File(
                       [blob],
-                      "papermark-example-document.pdf",
+                      "bindery-example-document.pdf",
                       {
                         type: "application/pdf",
                       },
@@ -332,7 +332,7 @@ export default function DeckGeneratorUpload() {
                     <div className="flex py-8">
                       <div className="flex w-full max-w-xs focus-within:z-10 sm:max-w-lg">
                         <p className="block w-full overflow-y-scroll rounded-md border-0 bg-secondary px-4 py-1.5 text-left leading-6 text-secondary-foreground md:min-w-[500px]">
-                          {`${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${currentLinkId}`}
+                          {`${process.env.NEXT_PUBLIC_BASE_URL}/view/${currentLinkId}`}
                         </p>
                       </div>
                     </div>

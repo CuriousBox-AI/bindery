@@ -4,9 +4,6 @@ import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
-import { invitationEmailSchema } from "@/ee/features/dataroom-invitations/lib/schema/dataroom-invitations";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { DocumentVersion, LinkAudienceType } from "@prisma/client";
 import { isWithinInterval, subMinutes } from "date-fns";
 import {
@@ -18,14 +15,12 @@ import {
   CopyCheckIcon,
   CopyIcon,
   CopyPlusIcon,
-  CrownIcon,
   EyeIcon,
   EyeOffIcon,
   FileSlidersIcon,
   FileSpreadsheetIcon,
   LinkIcon,
   RefreshCwIcon,
-  SendIcon,
   Settings2Icon,
   Square,
   SquareArrowOutUpRightIcon,
@@ -37,15 +32,11 @@ import { useQueryState } from "nuqs";
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
 import { buildLinkFormData } from "@/lib/links/build-link-form-data";
-import { usePlan } from "@/lib/swr/use-billing";
-import useLimits from "@/lib/swr/use-limits";
 import { LinkWithViews, WatermarkConfig } from "@/lib/types";
 import { cn, copyToClipboard, nFormatter, timeAgo } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/utils/use-media-query";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -114,25 +105,16 @@ const isDocumentProcessing = (version?: DocumentVersion) => {
 };
 
 // Full URL helper
-const getFullUrl = (link: LinkWithViews) => {
-  if (link.domainId) {
-    return `https://${link.domainSlug}/${link.slug}`;
-  }
-  return `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
-};
+const getFullUrl = (link: LinkWithViews) =>
+  `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`;
 
-// Display URL helper - shows the path portion that fits the cell
-const getDisplayUrl = (link: LinkWithViews) => {
-  if (link.domainId) {
-    return `${link.domainSlug}/${link.slug}`;
-  }
-  return `papermark.com/view/${link.id}`;
-};
+// Display URL helper - shows the URL without protocol
+const getDisplayUrl = (link: LinkWithViews) =>
+  getFullUrl(link).replace(/^https?:\/\//, "");
 
 // Link URL cell component - displays URL with click-to-copy hover overlay
 const LinkUrlCell = ({
   link,
-  isFree,
   onCopy,
   isProcessing,
   primaryVersion,
@@ -140,7 +122,6 @@ const LinkUrlCell = ({
   isPopoverOpen,
 }: {
   link: LinkWithViews;
-  isFree: boolean;
   onCopy: (url: string) => void;
   isProcessing: boolean;
   primaryVersion?: DocumentVersion;
@@ -154,9 +135,7 @@ const LinkUrlCell = ({
     <div
       className={cn(
         "group/url relative min-w-0 flex-1 cursor-pointer overflow-hidden rounded-md px-3 py-1.5 text-sm transition-all group-hover/row:ring-1 group-hover/row:ring-gray-400 group-hover/row:dark:ring-gray-100",
-        link.domainId && isFree
-          ? "bg-destructive/10 text-destructive hover:bg-red-700 hover:dark:bg-red-200"
-          : "bg-secondary text-secondary-foreground hover:bg-emerald-700 hover:dark:bg-emerald-200",
+        "bg-secondary text-secondary-foreground hover:bg-emerald-700 hover:dark:bg-emerald-200",
         isPopoverOpen && "ring-1 ring-gray-400 dark:ring-gray-100",
       )}
       onClick={() => onCopy(fullUrl)}
@@ -186,23 +165,19 @@ const LinkUrlCell = ({
   );
 };
 
-// Link actions cell component - copy, preview, invite buttons
+// Link actions cell component - copy and preview buttons
 const LinkActionsCell = ({
   link,
   onCopy,
   onPreview,
-  onInvite,
   isProcessing,
   isDataroom,
-  canInvite,
 }: {
   link: LinkWithViews;
   onCopy: (url: string) => void;
   onPreview: (link: LinkWithViews) => void;
-  onInvite?: (link: LinkWithViews) => void;
   isProcessing: boolean;
   isDataroom?: boolean;
-  canInvite?: boolean;
 }) => {
   const [copied, setCopied] = useState(false);
   const fullUrl = getFullUrl(link);
@@ -225,12 +200,6 @@ const LinkActionsCell = ({
     e.stopPropagation();
     e.preventDefault();
     onPreview(link);
-  };
-
-  const handleInvite = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    onInvite?.(link);
   };
 
   return (
@@ -266,18 +235,6 @@ const LinkActionsCell = ({
           )}
         </Button>
       </ButtonTooltip>
-      {isDataroom && canInvite && (
-        <ButtonTooltip content="Invite via email">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 hover:text-foreground"
-            onClick={handleInvite}
-          >
-            <SendIcon className="h-4 w-4 text-muted-foreground hover:text-foreground" />
-          </Button>
-        </ButtonTooltip>
-      )}
     </div>
   );
 };
@@ -287,7 +244,6 @@ export default function LinksTable({
   links,
   primaryVersion,
   mutateDocument,
-  dataroomName,
   onBulkImportOpen,
 }: {
   targetType: "DOCUMENT" | "DATAROOM";
@@ -306,7 +262,6 @@ export default function LinksTable({
 
   const now = Date.now();
   const router = useRouter();
-  const { isFree, isTrial, isDatarooms, isDataroomsPlus } = usePlan();
   const { currentTeamId } = useTeam();
   const { id: targetId, groupId } = router.query as {
     id: string;
@@ -314,10 +269,6 @@ export default function LinksTable({
   };
 
   const { isMobile } = useMediaQuery();
-  const { isFeatureEnabled } = useFeatureFlags();
-  const canInviteViewers =
-    isDataroomsPlus ||
-    ((isDatarooms || isTrial) && isFeatureEnabled("dataroomInvitations"));
 
   let processedLinks = useMemo(() => {
     if (!links?.length) return [];
@@ -355,8 +306,6 @@ export default function LinksTable({
     });
   }, [links, processedLinks, selectedTagNames]);
 
-  const { canAddLinks } = useLimits();
-
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingLinks, setLoadingLinks] = useState<Set<string>>(new Set());
   const [isLinkSheetVisible, setIsLinkSheetVisible] = useState<boolean>(false);
@@ -368,8 +317,6 @@ export default function LinksTable({
   const [selectedEmbedLink, setSelectedEmbedLink] = useState<{
     id: string;
     name: string;
-    domain?: string | null;
-    slug?: string | null;
   } | null>(null);
   const [popoverOpen, setPopoverOpen] = useState<string | null>(null);
   const hoverTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -391,19 +338,6 @@ export default function LinksTable({
     link: linkToTransfer,
     targetType,
   });
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState<boolean>(false);
-  const [showInviteUpgrade, setShowInviteUpgrade] = useState<boolean>(false);
-  const [inviteLink, setInviteLink] = useState<LinkWithViews | null>(null);
-  const [inviteDefaultEmails, setInviteDefaultEmails] = useState<string[]>([]);
-
-  const linksApiRoute =
-    currentTeamId && targetId
-      ? groupId
-        ? `/api/teams/${currentTeamId}/datarooms/${targetId}/groups/${groupId}/links`
-        : `/api/teams/${currentTeamId}/datarooms/${targetId}/links`
-      : null;
-
-  const dataroomDisplayName = dataroomName ?? "this dataroom";
 
   const openBulkImport = useCallback(() => {
     if (onBulkImportOpen) {
@@ -428,11 +362,6 @@ export default function LinksTable({
   };
 
   const handlePreviewLink = async (link: LinkWithViews) => {
-    if (link.domainId && isFree) {
-      toast.error("You need to upgrade to preview this link");
-      return;
-    }
-
     if (isDocumentProcessing(primaryVersion)) {
       toast.error(
         "Document is still processing. Please wait a moment and try again.",
@@ -453,7 +382,7 @@ export default function LinksTable({
     }
 
     const { previewToken } = await response.json();
-    const previewLink = `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}?previewToken=${previewToken}`;
+    const previewLink = `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}?previewToken=${previewToken}`;
 
     window.open(previewLink, "_blank");
   };
@@ -504,24 +433,6 @@ export default function LinksTable({
     setIsLoading(false);
   };
 
-  const handleSendInvitations = (link: LinkWithViews) => {
-    if (targetType !== "DATAROOM") {
-      return;
-    }
-
-    const sanitizedEmails = Array.from(
-      new Set(
-        (link.allowList ?? []).filter(
-          (value) => invitationEmailSchema.safeParse(value).success,
-        ),
-      ),
-    );
-
-    setInviteDefaultEmails(sanitizedEmails);
-    setInviteLink(link);
-    setIsInviteModalOpen(true);
-  };
-
   const handleRevalidateLinkCache = (link: LinkWithViews) => {
     if (!currentTeamId) {
       toast.error("Failed to revalidate link cache");
@@ -565,43 +476,32 @@ export default function LinksTable({
   };
 
   const AddLinkButton = () => {
-    if (!canAddLinks) {
-      return (
-        <UpgradePlanModal
-          clickedPlan={isTrial ? PlanEnum.Business : PlanEnum.Pro}
-          trigger={"limit_add_link"}
-        >
-          <Button>Upgrade to Create Link</Button>
-        </UpgradePlanModal>
-      );
-    } else {
-      return (
-        <div className="flex items-center gap-2">
-          <Button onClick={() => setIsLinkSheetVisible(true)}>
-            Create link to share
-          </Button>
-          {targetId ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="More link actions"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={openBulkImport}>
-                  <FileSpreadsheetIcon className="mr-2 h-4 w-4" />
-                  Bulk import from CSV
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
-      );
-    }
+    return (
+      <div className="flex items-center gap-2">
+        <Button onClick={() => setIsLinkSheetVisible(true)}>
+          Create link to share
+        </Button>
+        {targetId ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="More link actions"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={openBulkImport}>
+                <FileSpreadsheetIcon className="mr-2 h-4 w-4" />
+                Bulk import from CSV
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+    );
   };
 
   const handleArchiveLink = async (
@@ -686,7 +586,7 @@ export default function LinksTable({
   );
 
   // Collapsible state for "All Links" section (document pages only)
-  const ALL_LINKS_COLLAPSED_KEY = "papermark-all-links-collapsed";
+  const ALL_LINKS_COLLAPSED_KEY = "bindery-all-links-collapsed";
   const [isAllLinksOpen, setIsAllLinksOpen] = useState<boolean>(true);
 
   // Load collapse state from localStorage on mount
@@ -803,11 +703,6 @@ export default function LinksTable({
                               </span>
                             </TimestampTooltip>
                           ))}
-                        {link.domainId && isFree ? (
-                          <span className="ml-2 rounded-full bg-destructive px-2.5 py-0.5 text-xs text-foreground ring-1 ring-destructive">
-                            Inactive
-                          </span>
-                        ) : null}
                       </div>
                     </TableCell>
                     {/* Link URL Cell */}
@@ -815,7 +710,6 @@ export default function LinksTable({
                       <div className="flex flex-row gap-x-1">
                         <LinkUrlCell
                           link={link}
-                          isFree={isFree}
                           onCopy={handleCopyToClipboard}
                           isProcessing={isDocumentProcessing(primaryVersion)}
                           primaryVersion={primaryVersion}
@@ -827,10 +721,8 @@ export default function LinksTable({
                             link={link}
                             onCopy={handleCopyToClipboard}
                             onPreview={handlePreviewLink}
-                            onInvite={handleSendInvitations}
                             isProcessing={isDocumentProcessing(primaryVersion)}
                             isDataroom={isDataroom}
-                            canInvite={canInviteViewers}
                           />
                           {isMobile ? (
                             <ButtonTooltip content="Edit link">
@@ -1031,27 +923,7 @@ export default function LinksTable({
                             <EyeIcon className="mr-2 h-4 w-4" />
                             Preview Link
                           </DropdownMenuItem>
-                          {/* Dataroom-only: Send Invitations */}
-                          {isDataroom && (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                canInviteViewers
-                                  ? handleSendInvitations(link)
-                                  : setShowInviteUpgrade(true)
-                              }
-                            >
-                              {canInviteViewers ? (
-                                <SendIcon className="mr-2 h-4 w-4" />
-                              ) : (
-                                <CrownIcon className="mr-2 h-4 w-4" />
-                              )}
-                              {canInviteViewers
-                                ? "Send Invitations"
-                                : "Upgrade to send via email"}
-                            </DropdownMenuItem>
-                          )}
                           <DropdownMenuItem
-                            disabled={!canAddLinks}
                             onClick={() => handleDuplicateLink(link)}
                           >
                             <CopyPlusIcon className="mr-2 h-4 w-4" />
@@ -1071,8 +943,6 @@ export default function LinksTable({
                               setSelectedEmbedLink({
                                 id: link.id,
                                 name: link.name || `Link #${link.id.slice(-5)}`,
-                                domain: link.domainId ? link.domainSlug : null,
-                                slug: link.domainId ? link.slug : null,
                               });
                               setEmbedModalOpen(true);
                             }}
@@ -1086,21 +956,19 @@ export default function LinksTable({
                             <RefreshCwIcon className="mr-2 h-4 w-4" />
                             Revalidate link cache
                           </DropdownMenuItem>
-                          {!isFree && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setLinkToDelete(link);
-                                  setShowDeleteLinkModal(true);
-                                }}
-                                className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
-                              >
-                                <Trash2Icon className="mr-2 h-4 w-4" />
-                                Delete Link
-                              </DropdownMenuItem>
-                            </>
-                          )}
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setLinkToDelete(link);
+                                setShowDeleteLinkModal(true);
+                              }}
+                              className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                            >
+                              <Trash2Icon className="mr-2 h-4 w-4" />
+                              Delete Link
+                            </DropdownMenuItem>
+                          </>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -1191,50 +1059,6 @@ export default function LinksTable({
               linkTargetId={targetId}
               initialView={openLinkSheetToFiles ? "files" : undefined}
             />
-
-            {inviteLink ? (
-              <InviteViewersModal
-                open={isInviteModalOpen}
-                setOpen={(open) => {
-                  setIsInviteModalOpen(open);
-                  if (!open) {
-                    setInviteLink(null);
-                  }
-                }}
-                dataroomId={targetId}
-                dataroomName={dataroomDisplayName}
-                groupId={inviteLink.groupId ?? undefined}
-                linkId={inviteLink.id}
-                defaultEmails={inviteDefaultEmails}
-                canSend={canInviteViewers}
-                onSuccess={() => {
-                  if (linksApiRoute) {
-                    mutate(linksApiRoute);
-                  }
-                  setInviteLink(null);
-                  // Invitees land on the room's participant list, where their
-                  // invited status and access now show up. The list is cached,
-                  // so drop it first or the fresh invite would not be there.
-                  if (targetType === "DATAROOM" && targetId) {
-                    mutate(
-                      (key) =>
-                        typeof key === "string" &&
-                        key.includes(`/datarooms/${targetId}/visitors`),
-                      undefined,
-                      { revalidate: true },
-                    );
-                    router.push(`/datarooms/${targetId}/participants`);
-                  }
-                }}
-              />
-            ) : null}
-            <UpgradePlanModal
-              clickedPlan={PlanEnum.DataRoomsPlus}
-              trigger="links_table_invite_upgrade"
-              highlightItem={["email-invite"]}
-              open={showInviteUpgrade}
-              setOpen={setShowInviteUpgrade}
-            />
           </>
         ) : (
           <LinkSheet
@@ -1252,8 +1076,6 @@ export default function LinksTable({
             setIsOpen={setEmbedModalOpen}
             linkId={selectedEmbedLink.id}
             linkName={selectedEmbedLink.name}
-            domain={selectedEmbedLink.domain}
-            slug={selectedEmbedLink.slug}
           />
         )}
 

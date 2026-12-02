@@ -27,7 +27,6 @@ const updateSettingsSchema = z.object({
     }))
     .optional(),
   replicateDataroomFolders: z.boolean().optional(),
-  enableExcelAdvancedMode: z.boolean().optional(),
 });
 
 export default async function handle(
@@ -67,7 +66,6 @@ export default async function handle(
         },
         select: {
           replicateDataroomFolders: true,
-          enableExcelAdvancedMode: true,
           timezone: true,
         },
       });
@@ -95,14 +93,12 @@ export default async function handle(
           .json({ error: `Invalid body: ${result.error.message}` });
       }
 
-      const { timezone, replicateDataroomFolders, enableExcelAdvancedMode } =
-        result.data;
+      const { timezone, replicateDataroomFolders } = result.data;
 
       // Build update object with only provided fields
       const updateData: {
         timezone?: string;
         replicateDataroomFolders?: boolean;
-        enableExcelAdvancedMode?: boolean;
       } = {};
 
       if (timezone !== undefined) {
@@ -110,9 +106,6 @@ export default async function handle(
       }
       if (replicateDataroomFolders !== undefined) {
         updateData.replicateDataroomFolders = replicateDataroomFolders;
-      }
-      if (enableExcelAdvancedMode !== undefined) {
-        updateData.enableExcelAdvancedMode = enableExcelAdvancedMode;
       }
 
       const updatedTeam = await prisma.team.update({
@@ -122,7 +115,6 @@ export default async function handle(
         data: updateData,
         select: {
           replicateDataroomFolders: true,
-          enableExcelAdvancedMode: true,
           timezone: true,
         },
       });

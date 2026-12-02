@@ -1,5 +1,5 @@
 import { ERRORS, Lock, Locker, RequestRelease } from "@tus/utils";
-import { Redis } from "@upstash/redis";
+import type { RedisClient as Redis } from "@/lib/redis";
 
 /**
  * RedisLocker is an implementation of the Locker interface that manages locks in key-value store using Redis.

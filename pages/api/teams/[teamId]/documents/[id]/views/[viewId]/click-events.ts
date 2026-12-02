@@ -3,9 +3,10 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { getClickEventsByView } from "@/lib/analytics-store";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
+import { isViewInTeam } from "@/lib/api/views/view-access";
 import prisma from "@/lib/prisma";
-import { getClickEventsByView } from "@/lib/tinybird/pipes";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 
@@ -49,7 +50,6 @@ export default async function handler(
       },
       select: {
         id: true,
-        plan: true,
       },
     });
 
@@ -57,8 +57,8 @@ export default async function handler(
       return res.status(401).end("Unauthorized");
     }
 
-    if (team.plan.includes("free")) {
-      return res.status(403).end("Forbidden");
+    if (!(await isViewInTeam({ viewId, teamId, documentId: id }))) {
+      return res.status(404).end("View not found");
     }
 
     const data = await getClickEventsByView({

@@ -5,10 +5,6 @@ import { z } from "zod";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import {
-  buildAgreementSigningExternalId,
-  getSigningAgreementCreateData,
-} from "@/lib/signing/agreements";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import { validateContent } from "@/lib/utils/sanitize-html";
@@ -16,28 +12,20 @@ import { validateContent } from "@/lib/utils/sanitize-html";
 import { authOptions } from "../../../auth/[...nextauth]";
 
 // Zod schema for agreement creation
-const createAgreementSchema = z
-  .object({
-    name: z
-      .string()
-      .min(1, "Name is required")
-      .max(150, "Name must be less than 150 characters"),
-    content: z
-      .string()
-      .max(3000, "Content must be less than 3000 characters")
-      .optional(),
-    contentType: z.enum(["LINK", "TEXT", "SIGNING"]).default("SIGNING"),
-    requireName: z.boolean().default(false),
-  })
-  .superRefine((data, ctx) => {
-    if (data.contentType !== "SIGNING" && !data.content?.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Content is required",
-        path: ["content"],
-      });
-    }
-  });
+const createAgreementSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(150, "Name must be less than 150 characters"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Content is required")
+    .max(3000, "Content must be less than 3000 characters"),
+  contentType: z.enum(["LINK", "TEXT"]).default("TEXT"),
+  requireName: z.boolean().default(false),
+});
 
 export default async function handle(
   req: NextApiRequest,
@@ -138,37 +126,14 @@ export default async function handle(
 
       const { name, content, contentType, requireName } = parseResult.data;
 
-      const sanitizedContent =
-        contentType === "SIGNING"
-          ? content?.trim()
-          : validateContent(content || "", 3000);
-
-      const agreement = await prisma.$transaction(async (tx) => {
-        const created = await tx.agreement.create({
-          data: getSigningAgreementCreateData({
-            teamId,
-            name,
-            content: sanitizedContent,
-            contentType,
-            requireName,
-          }),
-        });
-
-        if (contentType === "SIGNING") {
-          return tx.agreement.update({
-            where: {
-              id: created.id,
-            },
-            data: {
-              signingExternalId: buildAgreementSigningExternalId(
-                teamId,
-                created.id,
-              ),
-            },
-          });
-        }
-
-        return created;
+      const agreement = await prisma.agreement.create({
+        data: {
+          teamId,
+          name,
+          content: validateContent(content, 3000),
+          contentType,
+          requireName,
+        },
       });
 
       return res.status(201).json(agreement);

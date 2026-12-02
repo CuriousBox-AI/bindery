@@ -1,17 +1,11 @@
 import { useState } from "react";
 
-import ConfidentialViewSection from "@/ee/features/permissions/components/confidential-view/confidential-view-section";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { LinkAudienceType, LinkType } from "@prisma/client";
 import { LinkPreset } from "@prisma/client";
 import { ChevronDown } from "lucide-react";
 
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { usePlan } from "@/lib/swr/use-billing";
-import useLimits from "@/lib/swr/use-limits";
 import { cn } from "@/lib/utils";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { DEFAULT_LINK_TYPE } from "@/components/links/link-sheet";
 import AllowBlockListSection from "@/components/links/link-sheet/allow-block-list-section";
 import AllowDownloadSection from "@/components/links/link-sheet/allow-download-section";
@@ -25,7 +19,6 @@ import ExpirationSection from "@/components/links/link-sheet/expiration-section"
 import FeedbackSection from "@/components/links/link-sheet/feedback-section";
 import OGSection from "@/components/links/link-sheet/og-section";
 import PasswordSection from "@/components/links/link-sheet/password-section";
-import { ProBannerSection } from "@/components/links/link-sheet/pro-banner-section";
 import {
   Collapsible,
   CollapsibleContent,
@@ -34,23 +27,12 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 import AgreementSection from "./agreement-section";
-import AIAgentsSection from "./ai-agents-section";
-import { BrandSection } from "./brand-section";
-import ConversationSection from "./conversation-section";
 import CustomFieldsSection from "./custom-fields-section";
 import IndexFileSection from "./index-file-section";
 import QuestionSection from "./question-section";
 import ScreenshotProtectionSection from "./screenshot-protection-section";
-import UploadSection from "./upload-section";
 import WatermarkSection from "./watermark-section";
 import { WelcomeMessageSection } from "./welcome-message-section";
-
-export type LinkUpgradeOptions = {
-  state: boolean;
-  trigger: string;
-  plan?: "Pro" | "Business" | "Data Rooms" | "Data Rooms Plus";
-  highlightItem?: string[];
-};
 
 // Collapsible Section Component
 const CollapsibleSection = ({
@@ -121,50 +103,10 @@ export const LinkOptions = ({
    */
   dataroomStyle?: boolean;
 }) => {
-  const {
-    isStarter,
-    isPro,
-    isBusiness,
-    isDatarooms,
-    isDataroomsPlus,
-    isTrial,
-  } = usePlan();
-  const { limits } = useLimits();
-  const { isFeatureEnabled } = useFeatureFlags();
-  const isAIFeatureEnabled = isFeatureEnabled("ai");
-  // The "Advanced controls" section only renders content for data room links
-  // (upload, file indexing, conversations) or when the AI agents feature is
-  // enabled for the team. For document links without AI, it would be empty.
-  const showAdvancedControls =
-    linkType === LinkType.DATAROOM_LINK || isAIFeatureEnabled;
   // Data room links always use the consolidated layout; document links opt in
   // via the `dataroomStyle` prop (e.g. the create/edit link modal).
   const useDataroomStyleLayout =
     linkType === LinkType.DATAROOM_LINK || dataroomStyle;
-  const allowAdvancedLinkControls = limits
-    ? limits?.advancedLinkControlsOnPro
-    : false;
-  const allowWatermarkOnBusiness = limits?.watermarkOnBusiness ?? false;
-  const allowAgreementOnBusiness = limits?.agreementOnBusiness ?? false;
-
-  const [openUpgradeModal, setOpenUpgradeModal] = useState<boolean>(false);
-  const [trigger, setTrigger] = useState<string>("");
-  const [upgradePlan, setUpgradePlan] = useState<PlanEnum>(PlanEnum.Business);
-  const [highlightItem, setHighlightItem] = useState<string[]>([]);
-
-  const handleUpgradeStateChange = ({
-    state,
-    trigger,
-    plan,
-    highlightItem,
-  }: LinkUpgradeOptions) => {
-    setOpenUpgradeModal(state);
-    setTrigger(trigger);
-    if (plan) {
-      setUpgradePlan(plan as PlanEnum);
-    }
-    setHighlightItem(highlightItem || []);
-  };
 
   const securityControls = (
     <div>
@@ -175,37 +117,9 @@ export const LinkOptions = ({
       {useDataroomStyleLayout && (
         <AllowDownloadSection {...{ data, setData }} />
       )}
-      <ScreenshotProtectionSection
-        {...{ data, setData }}
-        isAllowed={
-          isTrial ||
-          (isPro && allowAdvancedLinkControls) ||
-          isBusiness ||
-          isDatarooms ||
-          isDataroomsPlus
-        }
-        handleUpgradeStateChange={handleUpgradeStateChange}
-      />
-      <ConfidentialViewSection
-        {...{ data, setData }}
-        isAllowed={isTrial || isBusiness || isDatarooms || isDataroomsPlus}
-        handleUpgradeStateChange={handleUpgradeStateChange}
-      />
-      <WatermarkSection
-        {...{ data, setData }}
-        isAllowed={
-          isTrial || isDatarooms || isDataroomsPlus || allowWatermarkOnBusiness
-        }
-        handleUpgradeStateChange={handleUpgradeStateChange}
-        presets={currentPreset}
-      />
-      <AgreementSection
-        {...{ data, setData }}
-        isAllowed={
-          isTrial || isDatarooms || isDataroomsPlus || allowAgreementOnBusiness
-        }
-        handleUpgradeStateChange={handleUpgradeStateChange}
-      />
+      <ScreenshotProtectionSection {...{ data, setData }} />
+      <WatermarkSection {...{ data, setData }} presets={currentPreset} />
+      <AgreementSection {...{ data, setData }} />
     </div>
   );
 
@@ -222,31 +136,11 @@ export const LinkOptions = ({
         // Combine "require email" + "require verification" into a single
         // segmented control to make the relationship between the two levels
         // clear and save vertical space.
-        <EmailAccessSection
-          {...{ data, setData }}
-          isAllowed={
-            isTrial ||
-            (isPro && allowAdvancedLinkControls) ||
-            isBusiness ||
-            isDatarooms ||
-            isDataroomsPlus
-          }
-          handleUpgradeStateChange={handleUpgradeStateChange}
-        />
+        <EmailAccessSection {...{ data, setData }} />
       ) : (
         <>
           <EmailProtectionSection {...{ data, setData }} />
-          <EmailAuthenticationSection
-            {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              (isPro && allowAdvancedLinkControls) ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
-          />
+          <EmailAuthenticationSection {...{ data, setData }} />
         </>
       )}
       {/* In the consolidated layout "Allow downloading" is relocated under the
@@ -262,14 +156,6 @@ export const LinkOptions = ({
           <AllowBlockListSection
             key={`allow-block-${data.id ?? "new"}`}
             {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              (isPro && allowAdvancedLinkControls) ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
             presets={currentPreset}
             setValidationError={setValidationError}
           />
@@ -278,28 +164,12 @@ export const LinkOptions = ({
             <AllowListSection
               key={`allow-list-${data.id ?? "new"}`}
               {...{ data, setData }}
-              isAllowed={
-                isTrial ||
-                (isPro && allowAdvancedLinkControls) ||
-                isBusiness ||
-                isDatarooms ||
-                isDataroomsPlus
-              }
-              handleUpgradeStateChange={handleUpgradeStateChange}
               presets={currentPreset}
               setValidationError={setValidationError}
             />
             <DenyListSection
               key={`deny-list-${data.id ?? "new"}`}
               {...{ data, setData }}
-              isAllowed={
-                isTrial ||
-                (isPro && allowAdvancedLinkControls) ||
-                isBusiness ||
-                isDatarooms ||
-                isDataroomsPlus
-              }
-              handleUpgradeStateChange={handleUpgradeStateChange}
               presets={currentPreset}
               setValidationError={setValidationError}
             />
@@ -320,123 +190,36 @@ export const LinkOptions = ({
 
       {/* Custom Branding Section */}
       <CollapsibleSection
-        title="Custom branding"
+        title="Customization"
         defaultOpen={defaultExpandSections}
       >
         <div>
-          <BrandSection
-            data={data}
-            setData={setData}
-            linkType={linkType}
-            dataroomId={linkType === "DATAROOM_LINK" ? targetId : undefined}
-          />
-          <CustomFieldsSection
-            {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus ||
-              (limits?.linkCustomFields ?? 0) > 0
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
-            presets={currentPreset}
-          />
-          <WelcomeMessageSection
-            data={data}
-            setData={setData}
-            isAllowed={isTrial || isBusiness || isDatarooms || isDataroomsPlus}
-            handleUpgradeStateChange={handleUpgradeStateChange}
-          />
+          <CustomFieldsSection {...{ data, setData }} presets={currentPreset} />
+          <WelcomeMessageSection data={data} setData={setData} />
           <OGSection
             {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              (isPro && allowAdvancedLinkControls) ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
             editLink={editLink ?? false}
             presets={currentPreset}
-          />
-          <ProBannerSection
-            {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              isPro ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus ||
-              isStarter
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
           />
         </div>
       </CollapsibleSection>
 
       {/* Advanced Section */}
-      {showAdvancedControls && (
+      {linkType === LinkType.DATAROOM_LINK && (
         <CollapsibleSection
           title="Advanced controls"
           defaultOpen={defaultExpandSections}
         >
           <div>
-            {/* AI Agents - Available for both document and dataroom links */}
-            <AIAgentsSection
-              {...{ data, setData }}
-              isAllowed={
-                isTrial || isBusiness || isDatarooms || isDataroomsPlus
-              }
-              handleUpgradeStateChange={handleUpgradeStateChange}
-            />
-
             {/* Dataroom-specific options */}
             {linkType === LinkType.DATAROOM_LINK ? (
               <>
-                {targetId ? (
-                  <UploadSection
-                    {...{ data, setData }}
-                    isAllowed={
-                      isTrial ||
-                      isDataroomsPlus ||
-                      (isDatarooms && limits?.dataroomUpload === true)
-                    }
-                    handleUpgradeStateChange={handleUpgradeStateChange}
-                    targetId={targetId}
-                  />
-                ) : null}
-
-                <IndexFileSection
-                  {...{ data, setData }}
-                  isAllowed={isTrial || isDataroomsPlus}
-                  handleUpgradeStateChange={handleUpgradeStateChange}
-                />
-
-                <ConversationSection
-                  {...{ data, setData }}
-                  isAllowed={
-                    isTrial ||
-                    isDataroomsPlus ||
-                    ((isBusiness || isDatarooms) &&
-                      !!limits?.conversationsInDataroom)
-                  }
-                  handleUpgradeStateChange={handleUpgradeStateChange}
-                />
+                <IndexFileSection {...{ data, setData }} />
               </>
             ) : null}
           </div>
         </CollapsibleSection>
       )}
-
-      <UpgradePlanModal
-        clickedPlan={upgradePlan}
-        open={openUpgradeModal}
-        setOpen={setOpenUpgradeModal}
-        trigger={trigger}
-        highlightItem={highlightItem}
-      />
     </div>
   );
 };

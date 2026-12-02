@@ -72,7 +72,7 @@ function EmbedPageInner(props: ViewPageProps) {
     previewToken?: string;
   };
   const disableEditPassword = !!disableEditEmail && !!urlPasscode;
-  const { linkType, brand } = props.linkData;
+  const { linkType } = props.linkData;
 
   // Render the document view for DOCUMENT_LINK
   if (linkType === "DOCUMENT_LINK") {
@@ -110,11 +110,8 @@ function EmbedPageInner(props: ViewPageProps) {
           userEmail={verifiedEmail}
           userId={null}
           isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-          notionData={props.notionData}
-          brand={brand}
           showPoweredByBanner={props.showPoweredByBanner}
           showAccountCreationSlide={props.showAccountCreationSlide}
-          useAdvancedExcelViewer={props.useAdvancedExcelViewer}
           previewToken={previewToken}
           disableEditEmail={!!disableEditEmail}
           urlPasscode={urlPasscode}
@@ -163,7 +160,6 @@ function EmbedPageInner(props: ViewPageProps) {
           userEmail={verifiedEmail}
           userId={null}
           isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-          brand={brand}
           previewToken={previewToken}
           disableEditEmail={!!disableEditEmail}
           urlPasscode={urlPasscode}

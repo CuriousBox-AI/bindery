@@ -1,0 +1,124 @@
+# Bindery — self-hosted document & video sharing.
+#
+#   cp .env.example .env   # fill in domains, secrets and SendGrid
+#   docker compose up -d
+#
+# Services: app (Next.js), worker (background jobs), postgres, redis,
+# seaweedfs (S3-compatible file storage) and caddy (HTTPS reverse proxy).
+
+name: bindery
+
+x-app-env: &app-env
+  env_file: .env
+  environment:
+    POSTGRES_PRISMA_URL: postgresql://${POSTGRES_USER:-bindery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bindery}?schema=public
+    POSTGRES_PRISMA_URL_NON_POOLING: postgresql://${POSTGRES_USER:-bindery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bindery}?schema=public
+    REDIS_URL: redis://redis:6379
+    NEXT_PRIVATE_UPLOAD_ENDPOINT: https://${STORAGE_DOMAIN}
+    NEXT_PRIVATE_UPLOAD_PUBLIC_ENDPOINT: https://${STORAGE_DOMAIN}
+    NEXT_PRIVATE_UPLOAD_BUCKET: ${S3_BUCKET:-bindery}
+    NEXT_PRIVATE_UPLOAD_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+    NEXT_PRIVATE_UPLOAD_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    NEXT_PRIVATE_UPLOAD_FORCE_PATH_STYLE: "true"
+    NEXTAUTH_URL: https://${APP_DOMAIN}
+    NEXT_PUBLIC_BASE_URL: https://${APP_DOMAIN}
+    NEXT_PUBLIC_APP_BASE_HOST: ${APP_DOMAIN}
+    # The worker calls the app directly for cache revalidation.
+    INTERNAL_APP_URL: http://app:3000
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_BASE_URL: https://${APP_DOMAIN}
+        NEXT_PUBLIC_APP_BASE_HOST: ${APP_DOMAIN}
+        NEXT_PUBLIC_SOURCE_CODE_URL: ${SOURCE_CODE_URL:-}
+    image: bindery:latest
+    <<: *app-env
+    command: ["./docker/start-app.sh"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      seaweedfs: { condition: service_started }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+
+  worker:
+    image: bindery:latest
+    <<: *app-env
+    command: ["./docker/start-worker.sh"]
+    depends_on:
+      app: { condition: service_healthy }
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bindery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-bindery}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bindery}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:3.80
+    entrypoint: ["/bin/sh", "/docker/start-seaweedfs.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ./docker/start-seaweedfs.sh:/docker/start-seaweedfs.sh:ro
+      - seaweedfs-data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      STORAGE_DOMAIN: ${STORAGE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # The app and worker reach storage through the same public URL the
+        # browser uses (presigned URLs must match), without leaving the host.
+        aliases:
+          - ${STORAGE_DOMAIN}
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  seaweedfs-data:
+  caddy-data:
+  caddy-config:

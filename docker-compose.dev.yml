@@ -1,0 +1,9 @@
+# Local development: run only the dependencies and expose their ports.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis seaweedfs
+services:
+  postgres:
+    ports: ["5432:5432"]
+  redis:
+    ports: ["6379:6379"]
+  seaweedfs:
+    ports: ["8333:8333"]

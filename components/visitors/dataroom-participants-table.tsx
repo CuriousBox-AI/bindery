@@ -255,7 +255,6 @@ export function DataroomParticipantsTable({
                       <VisitorStatusBadge
                         status={visitor.status}
                         invitedAt={visitor.invitedAt}
-                        invitationStatus={visitor.invitationStatus}
                         accessSources={visitor.accessSources}
                         visitedLinks={
                           visitor.hasVisitedLinks ? visitor.linkNames : undefined

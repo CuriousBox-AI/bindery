@@ -1,21 +1,15 @@
-import Link from "next/link";
-
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { DocumentVersion } from "@prisma/client";
 import {
-  AlertTriangleIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   BadgeCheckIcon,
   BadgeInfoIcon,
   DownloadCloudIcon,
-  DownloadIcon,
   FileBadgeIcon,
   FileDigitIcon,
-  FileSignatureIcon,
   MoreHorizontalIcon,
   ServerIcon,
   ThumbsDownIcon,
@@ -24,15 +18,11 @@ import {
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
 import { useDocumentVisits } from "@/lib/swr/use-document";
-import {
-  buildTeamSignedAgreementDownloadUrl,
-  downloadSignedAgreement,
-} from "@/lib/signing/download";
 import { durationFormat, timeAgo } from "@/lib/utils";
 
 import ChevronDown from "@/components/shared/icons/chevron-down";
+import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
   CollapsibleContent,
@@ -51,9 +41,6 @@ import {
 import { TimestampTooltip } from "@/components/ui/timestamp-tooltip";
 import { BadgeTooltip } from "@/components/ui/tooltip";
 
-import { Badge } from "@/components/ui/badge";
-
-import { UpgradePlanModal } from "../billing/upgrade-plan-modal";
 import { Pagination } from "../documents/pagination";
 import { Button } from "../ui/button";
 import {
@@ -69,34 +56,7 @@ import VisitorChart from "./visitor-chart";
 import VisitorClicks from "./visitor-clicks";
 import VisitorCustomFields from "./visitor-custom-fields";
 import VisitorUserAgent from "./visitor-useragent";
-import VisitorUserAgentPlaceholder from "./visitor-useragent-placeholder";
 import VisitorVideoChart from "./visitor-video-chart";
-
-type AgreementResponseSummary = {
-  id: string;
-  agreementId: string;
-  signingStatus: string;
-  agreement: {
-    name: string;
-    contentType: string;
-    signingProvider: string;
-  };
-};
-
-const isSignedAgreementResponse = (
-  response: AgreementResponseSummary | null | undefined,
-) => {
-  if (!response) return false;
-  const isSigningAgreement =
-    response.agreement.signingProvider === "DOCUMENSO" ||
-    response.agreement.contentType === "SIGNING";
-
-  return (
-    isSigningAgreement &&
-    (response.signingStatus === "SIGNED" ||
-      response.signingStatus === "COMPLETED")
-  );
-};
 
 export default function VisitorsTable({
   primaryVersion,
@@ -150,8 +110,6 @@ export default function VisitorsTable({
       ? { dataroomId, scope: viewScope }
       : undefined,
   );
-  const { plan, isTrial, isPaused } = usePlan();
-  const isFreePlan = plan === "free";
 
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -159,44 +117,6 @@ export default function VisitorsTable({
   const handlePageSizeChange = (newSize: number) => {
     setPageSize(newSize);
     setCurrentPage(1);
-  };
-
-  const handleDownloadSignedAgreement = async ({
-    teamId,
-    agreementId,
-    responseId,
-    agreementName,
-  }: {
-    teamId: string;
-    agreementId: string;
-    responseId: string;
-    agreementName: string;
-  }) => {
-    const url = buildTeamSignedAgreementDownloadUrl({
-      teamId,
-      agreementId,
-      responseId,
-    });
-
-    const safeName = agreementName
-      .replace(/[^a-z0-9\-_]/gi, "_")
-      .toLowerCase()
-      .substring(0, 50);
-
-    await toast.promise(
-      downloadSignedAgreement({
-        url,
-        fallbackFilename: `${safeName || "agreement"}_signed.pdf`,
-      }),
-      {
-        loading: "Preparing signed NDA...",
-        success: "Signed NDA downloaded",
-        error: (error: unknown) =>
-          error instanceof Error
-            ? error.message
-            : "Failed to download the signed NDA.",
-      },
-    );
   };
 
   const handleArchiveView = async (
@@ -244,10 +164,7 @@ export default function VisitorsTable({
     setIsLoading(false);
   };
 
-  const hasNoViews =
-    !!views &&
-    views.viewsWithDuration.length === 0 &&
-    views.hiddenViewCount === 0;
+  const hasNoViews = !!views && views.viewsWithDuration.length === 0;
 
   // Optional sections (e.g. "other visits from document link") hide themselves
   // entirely while loading or when empty, so no empty header is shown.
@@ -277,66 +194,14 @@ export default function VisitorsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {views?.viewsWithDuration.length === 0 &&
-              views?.hiddenViewCount === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5}>
-                    <div className="flex h-40 w-full items-center justify-center">
-                      <p>{emptyMessage}</p>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )}
-            {views?.hiddenViewCount! > 0 && (
-              <>
-                <TableRow className="">
-                  <TableCell colSpan={5} className="text-left sm:text-center">
-                    {isPaused &&
-                    views?.hiddenFromPause &&
-                    views.hiddenFromPause > 0 ? (
-                      // Show pause-specific message if team is paused and has hidden views from pause
-                      <div className="flex flex-col items-start justify-center gap-2 sm:flex-row sm:items-center">
-                        <span className="flex items-center gap-x-1">
-                          <AlertTriangleIcon className="inline-block h-4 w-4 text-orange-500" />
-                          {views.hiddenFromPause} visit
-                          {views.hiddenFromPause !== 1 ? "s" : ""} occurred
-                          after your team was paused and{" "}
-                          {views.hiddenFromPause !== 1 ? "are" : "is"}{" "}
-                          hidden.{" "}
-                        </span>
-                        <Link
-                          href="/settings/billing"
-                          className="font-medium text-orange-600 underline hover:text-orange-700"
-                        >
-                          Unpause subscription to see all visits
-                        </Link>
-                      </div>
-                    ) : (
-                      // Show regular free plan message
-                      <div className="flex flex-col items-start justify-center gap-1 sm:flex-row sm:items-center">
-                        <span className="flex items-center gap-x-1">
-                          <AlertTriangleIcon className="inline-block h-4 w-4 text-yellow-500" />
-                          Some older visits may not be shown because your
-                          document has more than 20 views.{" "}
-                        </span>
-                        <UpgradePlanModal
-                          clickedPlan={
-                            isTrial ? PlanEnum.Business : PlanEnum.Pro
-                          }
-                          trigger=""
-                        >
-                          <button className="underline hover:text-gray-800">
-                            Upgrade to see full history
-                          </button>
-                        </UpgradePlanModal>
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-                {Array.from({ length: views?.hiddenViewCount! }).map((_, i) => (
-                  <VisitorBlurred key={i} />
-                ))}
-              </>
+            {views?.viewsWithDuration.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <div className="flex h-40 w-full items-center justify-center">
+                    <p>{emptyMessage}</p>
+                  </div>
+                </TableCell>
+              </TableRow>
             )}
             {views?.viewsWithDuration ? (
               views.viewsWithDuration.map((view) => {
@@ -486,22 +351,10 @@ export default function VisitorsTable({
                                         )}
                                         {view.agreementResponse && (
                                           <BadgeTooltip
-                                            content={
-                                              isSignedAgreementResponse(
-                                                view.agreementResponse,
-                                              )
-                                                ? `Signed ${view.agreementResponse.agreement.name}`
-                                                : `Agreed to ${view.agreementResponse.agreement.name}`
-                                            }
+                                            content={`Agreed to ${view.agreementResponse.agreement.name}`}
                                             key={`agreement-${view.id}`}
                                           >
-                                            {isSignedAgreementResponse(
-                                              view.agreementResponse,
-                                            ) ? (
-                                              <FileSignatureIcon className="h-4 w-4 text-emerald-500 hover:text-emerald-600" />
-                                            ) : (
-                                              <FileBadgeIcon className="h-4 w-4 text-emerald-500 hover:text-emerald-600" />
-                                            )}
+                                            <FileBadgeIcon className="h-4 w-4 text-emerald-500 hover:text-emerald-600" />
                                           </BadgeTooltip>
                                         )}
                                         {view.downloadedAt && (
@@ -588,43 +441,41 @@ export default function VisitorsTable({
                           {/* Actions */}
                           <TableCell className="text-center sm:text-right">
                             <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    className="h-8 w-8 p-0 group-hover/row:ring-1 group-hover/row:ring-gray-200 group-hover/row:dark:ring-gray-700"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      e.preventDefault();
-                                    }}
-                                  >
-                                    <span className="sr-only">Open menu</span>
-                                    <MoreHorizontalIcon className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuLabel>
-                                    Actions
-                                  </DropdownMenuLabel>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  className="h-8 w-8 p-0 group-hover/row:ring-1 group-hover/row:ring-gray-200 group-hover/row:dark:ring-gray-700"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                  }}
+                                >
+                                  <span className="sr-only">Open menu</span>
+                                  <MoreHorizontalIcon className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
 
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      e.preventDefault();
-                                      handleArchiveView(
-                                        view.id,
-                                        view.documentId ?? "",
-                                        view.isArchived,
-                                      );
-                                    }}
-                                    disabled={isLoading}
-                                  >
-                                    <ArchiveIcon className="mr-2 h-4 w-4" />
-                                    Archive
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    handleArchiveView(
+                                      view.id,
+                                      view.documentId ?? "",
+                                      view.isArchived,
+                                    );
+                                  }}
+                                  disabled={isLoading}
+                                >
+                                  <ArchiveIcon className="mr-2 h-4 w-4" />
+                                  Archive
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </TableCell>
                         </TableRow>
                       </CollapsibleTrigger>
@@ -633,21 +484,15 @@ export default function VisitorsTable({
                         <>
                           <TableRow className="hover:bg-transparent">
                             <TableCell colSpan={5}>
-                              {!isFreePlan && (
-                                <VisitorCustomFields
-                                  viewId={view.id}
-                                  teamId={view.teamId!}
-                                  documentId={view.documentId!}
-                                />
-                              )}
-                              {!isFreePlan ? (
-                                <VisitorUserAgent
-                                  viewId={view.id}
-                                  documentId={view.documentId ?? undefined}
-                                />
-                              ) : (
-                                <VisitorUserAgentPlaceholder />
-                              )}
+                              <VisitorCustomFields
+                                viewId={view.id}
+                                teamId={view.teamId!}
+                                documentId={view.documentId!}
+                              />
+                              <VisitorUserAgent
+                                viewId={view.id}
+                                documentId={view.documentId ?? undefined}
+                              />
 
                               <div className="pb-0.5 pl-0.5 md:pb-1 md:pl-1">
                                 <div className="flex items-center gap-x-1 px-1">
@@ -655,77 +500,6 @@ export default function VisitorsTable({
                                   Version {view.versionNumber}
                                 </div>
                               </div>
-
-                              {isSignedAgreementResponse(
-                                view.agreementResponse,
-                              ) && teamId ? (
-                                <div className="pb-0.5 pl-0.5 md:pb-1 md:pl-1">
-                                  <div className="flex items-center justify-between gap-2 px-1">
-                                    <div className="flex min-w-0 items-center gap-x-1.5">
-                                      <FileSignatureIcon className="size-4 shrink-0 text-emerald-500" />
-                                      <span className="truncate">
-                                        Signed{" "}
-                                        {
-                                          view.agreementResponse!.agreement
-                                            .name
-                                        }
-                                      </span>
-                                      {view.agreementResponse!.signedAt ||
-                                      view.agreementResponse!.completedAt ? (
-                                        <TimestampTooltip
-                                          timestamp={new Date(
-                                            view.agreementResponse!.signedAt ||
-                                              view.agreementResponse!
-                                                .completedAt!,
-                                          )}
-                                          side="right"
-                                          rows={["local", "utc", "unix"]}
-                                        >
-                                          <time
-                                            className="select-none text-xs text-muted-foreground"
-                                            dateTime={new Date(
-                                              view.agreementResponse!
-                                                .signedAt ||
-                                                view.agreementResponse!
-                                                  .completedAt!,
-                                            ).toISOString()}
-                                          >
-                                            {timeAgo(
-                                              new Date(
-                                                view.agreementResponse!
-                                                  .signedAt ||
-                                                  view.agreementResponse!
-                                                    .completedAt!,
-                                              ),
-                                            )}
-                                          </time>
-                                        </TimestampTooltip>
-                                      ) : null}
-                                    </div>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 gap-1 px-2 text-xs"
-                                      onClick={() =>
-                                        handleDownloadSignedAgreement({
-                                          teamId,
-                                          agreementId:
-                                            view.agreementResponse!
-                                              .agreementId,
-                                          responseId:
-                                            view.agreementResponse!.id,
-                                          agreementName:
-                                            view.agreementResponse!.agreement
-                                              .name,
-                                        })
-                                      }
-                                    >
-                                      <DownloadIcon className="size-3.5" />
-                                      <span>Download signed NDA</span>
-                                    </Button>
-                                  </div>
-                                </div>
-                              ) : null}
 
                               {isVideo ? (
                                 <VisitorVideoChart
@@ -745,7 +519,7 @@ export default function VisitorsTable({
                                   }
                                 />
                               )}
-                              {(!isFreePlan && primaryVersion.type === "pdf") ||
+                              {primaryVersion.type === "pdf" ||
                               primaryVersion.type === "link" ? (
                                 <VisitorClicks
                                   teamId={view.teamId!}
@@ -802,54 +576,3 @@ export default function VisitorsTable({
     </div>
   );
 }
-
-// create a component for a blurred view of the visitor
-const VisitorBlurred = () => {
-  return (
-    <TableRow className="blur-sm">
-      <TableCell className="">
-        <div className="flex items-center overflow-visible sm:space-x-3">
-          <VisitorAvatar viewerEmail={"abc@example.org"} />
-          <div className="min-w-0 flex-1">
-            <div className="focus:outline-none">
-              <p className="flex items-center gap-x-2 overflow-visible text-sm font-medium text-gray-800 dark:text-gray-200">
-                Anonymous
-              </p>
-              <p className="text-xs text-muted-foreground/60 sm:text-sm">
-                Demo link
-              </p>
-            </div>
-          </div>
-        </div>
-      </TableCell>
-      {/* Duration */}
-      <TableCell className="">
-        <div className="text-sm text-muted-foreground">
-          {durationFormat(10000)}
-        </div>
-      </TableCell>
-      {/* Completion */}
-      <TableCell className="flex justify-start">
-        <div className="text-sm text-muted-foreground">
-          <Gauge value={90} size={"small"} showValue={true} />
-        </div>
-      </TableCell>
-      {/* Last Viewed */}
-      <TableCell className="text-sm text-muted-foreground">
-        <time
-          dateTime={new Date(
-            new Date().getTime() - 30 * 24 * 60 * 60 * 1000,
-          ).toISOString()}
-        >
-          {timeAgo(new Date(new Date().getTime() - 30 * 24 * 60 * 60 * 1000))}
-        </time>
-      </TableCell>
-      {/* Actions */}
-      <TableCell className="cursor-pointer p-0 text-center sm:text-right">
-        <div className="flex justify-end space-x-1 p-5 [&[data-state=open]>svg.chevron]:rotate-180">
-          <ChevronDown className="chevron h-4 w-4 shrink-0 transition-transform duration-200" />
-        </div>
-      </TableCell>
-    </TableRow>
-  );
-};

@@ -1,0 +1,166 @@
+// Analytics events, stored in Postgres.
+//
+// These are append-only event tables. They intentionally have no foreign keys
+// so inserts on the viewing hot path stay a single cheap write; rows for
+// deleted documents/links are simply never queried again (and can be pruned
+// with ANALYTICS_RETENTION_DAYS).
+
+/// Time spent on a single page of a document during a view.
+model PageViewEvent {
+  id            String   @id
+  time          DateTime
+  linkId        String
+  documentId    String
+  viewId        String
+  dataroomId    String?
+  versionNumber Int      @default(1)
+  /// milliseconds spent on the page
+  duration      Int
+  pageNumber    String
+
+  country         String  @default("Unknown")
+  city            String  @default("Unknown")
+  region          String  @default("Unknown")
+  latitude        String  @default("Unknown")
+  longitude       String  @default("Unknown")
+  ua              String  @default("Unknown")
+  browser         String  @default("Unknown")
+  browserVersion  String  @default("Unknown")
+  engine          String  @default("Unknown")
+  engineVersion   String  @default("Unknown")
+  os              String  @default("Unknown")
+  osVersion       String  @default("Unknown")
+  device          String  @default("Desktop")
+  deviceVendor    String  @default("Unknown")
+  deviceModel     String  @default("Unknown")
+  cpuArchitecture String  @default("Unknown")
+  bot             Boolean @default(false)
+  referer         String  @default("(direct)")
+  refererUrl      String  @default("(direct)")
+
+  @@index([documentId, time])
+  @@index([viewId])
+  @@index([linkId, time])
+  @@index([dataroomId, time])
+  @@index([time])
+  @@map("analytics_page_views")
+}
+
+/// Playback events of a video document.
+model VideoViewEvent {
+  id            String   @id
+  timestamp     DateTime
+  linkId        String
+  documentId    String
+  viewId        String
+  dataroomId    String?
+  versionNumber Int      @default(1)
+  eventType     String
+  /// seconds into the video
+  startTime     Float
+  endTime       Float?
+  playbackRate  Float    @default(1)
+  volume        Float    @default(1)
+  isMuted       Int      @default(0)
+  isFocused     Int      @default(1)
+  isFullscreen  Int      @default(0)
+
+  country         String  @default("Unknown")
+  city            String  @default("Unknown")
+  region          String  @default("Unknown")
+  latitude        String  @default("Unknown")
+  longitude       String  @default("Unknown")
+  ua              String  @default("Unknown")
+  browser         String  @default("Unknown")
+  browserVersion  String  @default("Unknown")
+  engine          String  @default("Unknown")
+  engineVersion   String  @default("Unknown")
+  os              String  @default("Unknown")
+  osVersion       String  @default("Unknown")
+  device          String  @default("Desktop")
+  deviceVendor    String  @default("Unknown")
+  deviceModel     String  @default("Unknown")
+  cpuArchitecture String  @default("Unknown")
+  bot             Boolean @default(false)
+  referer         String  @default("(direct)")
+  refererUrl      String  @default("(direct)")
+  ipAddress       String?
+
+  @@index([documentId, timestamp])
+  @@index([viewId])
+  @@index([timestamp])
+  @@map("analytics_video_views")
+}
+
+/// A click on a hyperlink inside a viewed document.
+model ClickEvent {
+  id            String   @id
+  timestamp     DateTime
+  sessionId     String
+  linkId        String
+  documentId    String
+  viewId        String
+  pageNumber    String
+  href          String
+  versionNumber Int      @default(1)
+  dataroomId    String?
+
+  @@index([documentId, viewId])
+  @@index([timestamp])
+  @@map("analytics_click_events")
+}
+
+/// A visitor opening a link (one row per view), with location and device.
+model LinkViewEvent {
+  id         String   @id
+  timestamp  DateTime
+  viewId     String
+  linkId     String
+  documentId String?
+  dataroomId String?
+
+  continent       String  @default("Unknown")
+  country         String  @default("Unknown")
+  city            String  @default("Unknown")
+  region          String  @default("Unknown")
+  latitude        String  @default("Unknown")
+  longitude       String  @default("Unknown")
+  device          String  @default("Desktop")
+  deviceModel     String  @default("Unknown")
+  deviceVendor    String  @default("Unknown")
+  browser         String  @default("Unknown")
+  browserVersion  String  @default("Unknown")
+  os              String  @default("Unknown")
+  osVersion       String  @default("Unknown")
+  engine          String  @default("Unknown")
+  engineVersion   String  @default("Unknown")
+  cpuArchitecture String  @default("Unknown")
+  ua              String  @default("Unknown")
+  bot             Boolean @default(false)
+  referer         String  @default("(direct)")
+  refererUrl      String  @default("(direct)")
+  ipAddress       String?
+
+  @@index([viewId])
+  @@index([documentId, timestamp])
+  @@index([linkId, timestamp])
+  @@index([timestamp])
+  @@map("analytics_link_views")
+}
+
+/// Delivery log of outgoing webhooks.
+model WebhookDeliveryEvent {
+  id           String   @id @default(cuid())
+  timestamp    DateTime @default(now())
+  eventId      String
+  webhookId    String
+  messageId    String
+  event        String
+  url          String
+  httpStatus   Int
+  requestBody  String   @db.Text
+  responseBody String   @db.Text
+
+  @@index([webhookId, timestamp])
+  @@map("analytics_webhook_events")
+}

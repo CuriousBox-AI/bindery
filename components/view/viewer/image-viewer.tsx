@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 
 import { useEffect, useRef, useState } from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
 import {
   ReactZoomPanPinchRef,
   TransformComponent,
@@ -35,7 +34,6 @@ import "@/styles/custom-viewer-styles.css";
 export default function ImageViewer({
   file,
   screenshotProtectionEnabled,
-  confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
   viewerEmail,
@@ -46,7 +44,6 @@ export default function ImageViewer({
 }: {
   file: string;
   screenshotProtectionEnabled: boolean;
-  confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
   viewerEmail?: string;
@@ -57,12 +54,12 @@ export default function ImageViewer({
 }) {
   const router = useRouter();
 
-  const { isMobile, isPreview, linkId, documentId, viewId, dataroomId, brand } =
+  const { isMobile, isPreview, linkId, documentId, viewId, dataroomId } =
     navData;
 
   // Viewer's chosen background color; fills the fullscreen letterbox and tints
   // the browser chrome instead of a hard black.
-  const viewerBackgroundColor = brand?.accentColor || "rgb(3, 7, 18)";
+  const viewerBackgroundColor = "rgb(3, 7, 18)";
 
   const {
     isFullscreen,
@@ -446,7 +443,8 @@ export default function ImageViewer({
   // which flips `isMobile` to false and would otherwise strand the viewer.
   // Desktop native fullscreen keeps the navbar's exit toggle, so the overlay
   // stays mobile-only there to avoid a duplicate exit button.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   return (
     <div
@@ -574,7 +572,6 @@ export default function ImageViewer({
         ) : null}
 
         {screenshotProtectionEnabled ? <ScreenProtector /> : null}
-        {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         {showPoweredByBanner ? <PoweredBy linkId={linkId} /> : null}
       </div>
       <AwayPoster

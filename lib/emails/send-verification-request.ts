@@ -1,8 +1,8 @@
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { customAlphabet } from "nanoid";
 
 import { redis } from "@/lib/redis";
-import { sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 
 import VerificationCodeEmail from "@/components/emails/verification-link";
 
@@ -59,10 +59,8 @@ export const sendVerificationRequestEmail = async (params: {
   waitUntil(
     sendEmail({
       to: email as string,
-      verify: true,
-      subject: "Login for Papermark",
+      subject: "Login for Bindery",
       react: emailTemplate,
-      test: process.env.NODE_ENV === "development",
     }).catch((e) => {
       console.error("Failed to send verification email:", e);
     }),

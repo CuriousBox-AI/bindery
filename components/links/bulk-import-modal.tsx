@@ -14,7 +14,6 @@ import { toast } from "sonner";
 import { mutate } from "swr";
 
 import { useAnalytics } from "@/lib/analytics";
-import useLimits from "@/lib/swr/use-limits";
 import { copyToClipboard } from "@/lib/utils";
 import {
   parseCsv,
@@ -32,13 +31,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
 const MAX_ROWS = 500;
 const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 
 const TEMPLATE_HEADERS = [
   "name",
-  "domain",
-  "slug",
   "password",
   "expiresAt",
   "emailProtected",
@@ -46,7 +44,6 @@ const TEMPLATE_HEADERS = [
   "allowDownload",
   "enableNotification",
   "enableScreenshotProtection",
-  "enableConfidentialView",
   "showBanner",
   "allowList",
   "denyList",
@@ -55,8 +52,6 @@ const TEMPLATE_HEADERS = [
 
 const TEMPLATE_EXAMPLE_ROW = [
   "Acme Corp",
-  "",
-  "",
   "",
   "2025-12-31T23:59:00Z",
   "true",
@@ -72,8 +67,6 @@ const TEMPLATE_EXAMPLE_ROW = [
 
 type LinkPayload = {
   name?: string;
-  domain?: string;
-  slug?: string;
   password?: string;
   expiresAt?: string;
   emailProtected?: boolean;
@@ -81,7 +74,6 @@ type LinkPayload = {
   allowDownload?: boolean;
   enableNotification?: boolean;
   enableScreenshotProtection?: boolean;
-  enableConfidentialView?: boolean;
   showBanner?: boolean;
   allowList?: string[];
   denyList?: string[];
@@ -108,15 +100,12 @@ const BOOLEAN_FIELDS: Array<keyof LinkPayload> = [
   "allowDownload",
   "enableNotification",
   "enableScreenshotProtection",
-  "enableConfidentialView",
   "showBanner",
 ];
 
 const LIST_FIELDS: Array<keyof LinkPayload> = ["allowList", "denyList"];
 const STRING_FIELDS: Array<keyof LinkPayload> = [
   "name",
-  "domain",
-  "slug",
   "password",
   "expiresAt",
   "presetId",
@@ -134,7 +123,7 @@ function downloadTemplate() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.setAttribute("download", "papermark-bulk-links-template.csv");
+  link.setAttribute("download", "bindery-bulk-links-template.csv");
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -182,7 +171,6 @@ export function BulkImportLinksModal({
   onImported?: () => void;
 }) {
   const { currentTeamId } = useTeam();
-  const { limits, canAddLinks } = useLimits();
   const analytics = useAnalytics();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -198,23 +186,8 @@ export function BulkImportLinksModal({
     () => (targetType === "DATAROOM" ? "DATAROOM_LINK" : "DOCUMENT_LINK"),
     [targetType],
   );
-  const endpointTargetType = targetType === "DATAROOM" ? "datarooms" : "documents";
-
-  const remainingLinks = useMemo<number | null>(() => {
-    const linkLimit = limits?.links;
-    if (
-      linkLimit === undefined ||
-      linkLimit === null ||
-      !Number.isFinite(linkLimit)
-    ) {
-      return null;
-    }
-    const used = limits?.usage?.links ?? 0;
-    return Math.max(0, (linkLimit as number) - used);
-  }, [limits]);
-
-  const exceedsLimit =
-    remainingLinks !== null && parsedRows.length > remainingLinks;
+  const endpointTargetType =
+    targetType === "DATAROOM" ? "datarooms" : "documents";
 
   const reset = useCallback(() => {
     setFileName(null);
@@ -378,7 +351,6 @@ export function BulkImportLinksModal({
             targetId,
           )}/links`,
         );
-        mutate(`/api/teams/${currentTeamId}/limits`);
         onImported?.();
         toast.success(
           data.summary.failed === 0
@@ -445,7 +417,7 @@ export function BulkImportLinksModal({
     a.href = url;
     const baseName = fileName
       ? fileName.replace(/\.[^.]+$/, "")
-      : "papermark-bulk-links";
+      : "bindery-bulk-links";
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     a.setAttribute("download", `${baseName}-results-${stamp}.csv`);
     document.body.appendChild(a);
@@ -534,31 +506,6 @@ export function BulkImportLinksModal({
             </div>
           ) : null}
 
-          {!response && !canAddLinks ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                You have reached your plan&apos;s link limit
-                {limits?.links ? ` of ${limits.links}` : ""}. Upgrade your plan
-                to create more links.
-              </span>
-            </div>
-          ) : !response && exceedsLimit && remainingLinks !== null ? (
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
-              <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Your plan allows {limits?.links} link
-                {limits?.links === 1 ? "" : "s"} and you have{" "}
-                {remainingLinks === 0
-                  ? "no remaining capacity"
-                  : `${remainingLinks} remaining`}
-                . Only the first {remainingLinks} row
-                {remainingLinks === 1 ? "" : "s"} will be created — the rest
-                will be skipped. Upgrade your plan to create more links.
-              </span>
-            </div>
-          ) : null}
-
           {response ? (
             <ResultsList
               results={response.results}
@@ -602,8 +549,7 @@ export function BulkImportLinksModal({
                   isSubmitting ||
                   parsedRows.length === 0 ||
                   !!parseError ||
-                  !targetId ||
-                  !canAddLinks
+                  !targetId
                 }
               >
                 {isSubmitting ? (

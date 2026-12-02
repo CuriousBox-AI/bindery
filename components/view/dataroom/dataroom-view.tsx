@@ -2,9 +2,6 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useRef, useState } from "react";
 
-import { PendingUploadsProvider } from "@/context/pending-uploads-context";
-import { useViewerRequestList } from "@/ee/features/request-lists/lib/swr/use-viewer-request-list";
-import { DataroomBrand } from "@prisma/client";
 import Cookies from "js-cookie";
 import { toast } from "sonner";
 
@@ -42,18 +39,7 @@ export type DEFAULT_DATAROOM_VIEW_TYPE = {
   verificationToken?: string;
   viewerEmail?: string;
   viewerId?: string;
-  conversationsEnabled?: boolean;
-  enableVisitorUpload?: boolean;
-  /**
-   * When the link restricts uploads to specific folders this is the ordered
-   * allow-list. `null`/`undefined` means "no restriction — visitor may upload
-   * into whichever folder they're currently browsing".
-   */
-  uploadFolderAllowList?:
-    | { id: string; name: string; path: string }[]
-    | null;
   isTeamMember?: boolean;
-  agentsEnabled?: boolean;
   dataroomName?: string;
 };
 
@@ -62,7 +48,6 @@ export default function DataroomView({
   userEmail,
   userId,
   isProtected,
-  brand,
   token,
   verifiedEmail,
   previewToken,
@@ -70,7 +55,6 @@ export default function DataroomView({
   urlPasscode,
   disableEditPassword,
   hideFooterOnAccessForm,
-  logoOnAccessForm,
   isEmbedded,
   preview,
   dataroomIndexEnabled,
@@ -80,7 +64,6 @@ export default function DataroomView({
   userEmail: string | null | undefined;
   userId: string | null | undefined;
   isProtected: boolean;
-  brand?: Partial<DataroomBrand> | null;
   token?: string;
   verifiedEmail?: string;
   previewToken?: string;
@@ -90,7 +73,6 @@ export default function DataroomView({
   hideFooterOnAccessForm?: boolean;
   isEmbedded?: boolean;
   preview?: boolean;
-  logoOnAccessForm?: boolean;
   dataroomIndexEnabled?: boolean;
   textSelectionEnabled?: boolean;
 }) {
@@ -125,23 +107,6 @@ export default function DataroomView({
 
   const [code, setCode] = useState<string | null>(null);
   const [isInvalidCode, setIsInvalidCode] = useState<boolean>(false);
-  const shouldApplyAccentToDataroomView = !!(brand as any)
-    ?.applyAccentColorToDataroomView;
-  const dataroomViewBackgroundColor = shouldApplyAccentToDataroomView
-    ? brand?.accentColor
-    : "#ffffff";
-
-  // Request List uploads land in the same DocumentUpload table as voluntary
-  // visitor uploads, so track the viewer's uploads whenever either feature can
-  // produce them — even when the link's generic visitor-upload toggle is off.
-  const { enabled: requestListEnabled } = useViewerRequestList({
-    linkId: link.id,
-    dataroomId: dataroom?.id,
-    viewerId: viewData.viewerId,
-    isPreview: viewData.isPreview,
-  });
-  const trackViewerUploads =
-    !!viewData.enableVisitorUpload || requestListEnabled;
 
   const handleSubmission = async (): Promise<void> => {
     setIsLoading(true);
@@ -187,11 +152,7 @@ export default function DataroomView({
           verificationToken,
           viewerEmail,
           viewerId,
-          conversationsEnabled,
-          enableVisitorUpload,
-          uploadFolderAllowList,
           isTeamMember,
-          agentsEnabled,
           dataroomName,
         } = fetchData as DEFAULT_DATAROOM_VIEW_TYPE;
 
@@ -225,11 +186,7 @@ export default function DataroomView({
           isPreview,
           viewerEmail,
           viewerId,
-          conversationsEnabled,
-          enableVisitorUpload,
-          uploadFolderAllowList,
           isTeamMember,
-          agentsEnabled,
           dataroomName,
         });
         setSubmitted(true);
@@ -281,7 +238,6 @@ export default function DataroomView({
         setCode={setCode}
         isInvalidCode={isInvalidCode}
         setIsInvalidCode={setIsInvalidCode}
-        brand={brand}
       />
     );
   }
@@ -302,7 +258,6 @@ export default function DataroomView({
         agreementName={link.agreement?.name}
         agreementContent={link.agreement?.content}
         agreementContentType={link.agreement?.contentType}
-        signingProvider={link.agreement?.signingProvider}
         requireName={link.agreement?.requireName}
         isLoading={isLoading}
         linkId={link.id}
@@ -310,9 +265,7 @@ export default function DataroomView({
         disableEditPassword={disableEditPassword}
         hideFooterOnAccessForm={hideFooterOnAccessForm}
         linkType="DATAROOM_LINK"
-        brand={brand}
         customFields={link.customFields}
-        logoOnAccessForm={logoOnAccessForm}
         linkWelcomeMessage={link.welcomeMessage}
       />
     );
@@ -328,17 +281,10 @@ export default function DataroomView({
 
   if (submitted) {
     return (
-      <PendingUploadsProvider
-          linkId={trackViewerUploads ? link.id : undefined}
-          dataroomId={trackViewerUploads ? dataroom?.id : undefined}
-        >
-        <div
-          className="flex min-h-screen flex-col bg-white"
-          style={{ backgroundColor: dataroomViewBackgroundColor ?? undefined }}
-        >
+      <>
+        <div className="flex min-h-screen flex-col bg-white">
           <DataroomViewer
             accessControls={link.accessControls || group?.accessControls || []}
-            brand={brand!}
             viewId={viewData.viewId}
             isPreview={viewData.isPreview}
             linkId={link.id}
@@ -361,15 +307,12 @@ export default function DataroomView({
             }
           />
         </div>
-      </PendingUploadsProvider>
+      </>
     );
   }
 
   return (
-    <div
-      className="min-h-screen bg-white"
-      style={{ backgroundColor: dataroomViewBackgroundColor ?? undefined }}
-    >
+    <div className="min-h-screen bg-white">
       <div className="flex h-screen items-center justify-center">
         <LoadingSpinner className="h-20 w-20" />
       </div>

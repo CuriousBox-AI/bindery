@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
 import { CircleHelpIcon, FileTextIcon } from "lucide-react";
 import { mutate } from "swr";
 
@@ -9,7 +8,6 @@ import {
   AgreementWithLinksCount,
   useAgreements,
 } from "@/lib/swr/use-agreements";
-import { usePlan } from "@/lib/swr/use-billing";
 
 import AgreementRow from "@/components/agreements/agreement-row";
 import AppLayout from "@/components/layouts/app";
@@ -24,19 +22,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BadgeTooltip } from "@/components/ui/tooltip";
-import { createUpgradeButton } from "@/components/ui/upgrade-button";
-
-const AgreementsUpgradeButton = createUpgradeButton(
-  "Create Agreements",
-  PlanEnum.Business,
-  "nda_agreements_page",
-  { highlightItem: ["nda"] },
-);
 
 export default function NdaAgreements() {
   const { agreements, loading, error } = useAgreements();
   const teamInfo = useTeam();
-  const { isTrial, isBusiness, isDatarooms, isDataroomsPlus } = usePlan();
 
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [editingAgreement, setEditingAgreement] =
@@ -104,26 +93,20 @@ export default function NdaAgreements() {
                 <BadgeTooltip
                   content="How to require NDA agreement before viewing documents?"
                   key="nda-help"
-                  linkText="Learn more"
-                  link="https://www.papermark.com/help/article/require-nda-to-view"
                 >
                   <CircleHelpIcon className="h-4 w-4 text-gray-400" />
                 </BadgeTooltip>
               </div>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                Manage your signed and one-click agreements.
+                Manage the agreements visitors accept before viewing.
               </p>
             </div>
-            {isTrial || isBusiness || isDatarooms || isDataroomsPlus ? (
-              <Button
-                onClick={handleCreateNew}
-                className="bg-gray-900 text-gray-50 hover:bg-gray-900/90"
-              >
-                Create agreement
-              </Button>
-            ) : (
-              <AgreementsUpgradeButton />
-            )}
+            <Button
+              onClick={handleCreateNew}
+              className="bg-gray-900 text-gray-50 hover:bg-gray-900/90"
+            >
+              Create agreement
+            </Button>
           </div>
 
           {loading ? (

@@ -1,6 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { getTeamStorageConfigById } from "@/ee/features/storage/config";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth";
 
@@ -10,11 +9,11 @@ import { collectDescendantIds } from "@/lib/dataroom/build-folder-hierarchy";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
-import { bulkDownloadTask } from "@/lib/trigger/bulk-download";
+import { enqueue } from "@/lib/jobs";
 import { CustomUser } from "@/lib/types";
 
 export const config = {
-  maxDuration: 60, // Reduced since we're just triggering the async task
+  maxDuration: 60, // The ZIP is built by the background worker
 };
 
 type DataroomFolderRow = {
@@ -112,8 +111,8 @@ export default async function handler(
       }
 
       // Download is now on every row rather than a single page-header button,
-      // so walking a folder list could otherwise fan out one Trigger.dev run
-      // and one lambda batch per row. One key covers both scopes.
+      // so walking a folder list could otherwise fan out one background job
+      // per row. One key covers both scopes.
       const { success } = await ratelimit(5, "1 m").limit(
         `dataroom-download:${teamId}:${dataroomId}:${userId}`,
       );
@@ -204,9 +203,6 @@ export default async function handler(
         });
       }
 
-      // Get team-specific storage config
-      const storageConfig = await getTeamStorageConfigById(teamId);
-
       // Get user email for notification
       const user = await prisma.user.findUnique({
         where: { id: userId },
@@ -229,8 +225,9 @@ export default async function handler(
         emailAddress: user?.email ?? undefined,
       });
 
-      // Trigger the async bulk download task
-      const handle = await bulkDownloadTask.trigger(
+      // Queue the bulk download
+      const queued = await enqueue(
+        "bulk-download",
         {
           jobId: job.id,
           dataroomId: dataroom.id,
@@ -238,27 +235,17 @@ export default async function handler(
           teamId: teamId,
           folderStructure: folderStructure,
           fileKeys: fileKeys,
-          sourceBucket: storageConfig.bucket,
           folderName: scope.rootFolder?.name,
           watermarkConfig: { enabled: false },
           userId: userId,
           emailNotification: !!user?.email,
           emailAddress: user?.email ?? undefined,
         },
-        {
-          idempotencyKey: job.id,
-          tags: [
-            `team_${teamId}`,
-            `dataroom_${dataroom.id}`,
-            `job_${job.id}`,
-            `user_${userId}`,
-          ],
-        },
+        { jobId: `download-${job.id}`, attempts: 2 },
       );
 
-      // Update job with trigger run ID
       await downloadJobStore.updateJob(job.id, {
-        triggerRunId: handle.id,
+        queueJobRef: queued.ref,
       });
 
       // Return job ID immediately (async response)

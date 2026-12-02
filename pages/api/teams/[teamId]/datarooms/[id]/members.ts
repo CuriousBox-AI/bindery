@@ -149,8 +149,6 @@ export default withTeamApi(
   },
   {
     requiredPermissions: ["datarooms.read"],
-    requiredPlan: (plan) =>
-      plan.startsWith("datarooms") || plan.includes("drtrial"),
     dataroomParam: "id",
   },
 );

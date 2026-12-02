@@ -8,7 +8,6 @@ import {
   DataroomIndexSource,
   generateDataroomIndex,
 } from "@/lib/dataroom/index-generator";
-import { resolveDataroomIndexEnabledForViewer } from "@/lib/featureFlags/dataroom-index-viewer";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { IndexFileFormat } from "@/lib/types/index-file";
@@ -53,12 +52,6 @@ export default async function handle(
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    if (!team.plan.includes("datarooms") && !team.plan.includes("trial")) {
-      return res.status(401).json({
-        error: "Please upgrade to a Data Rooms plan to generate an index",
-      });
-    }
-
     // Get the dataroom link with all necessary data
     const link = await prisma.link.findUnique({
       where: {
@@ -70,14 +63,11 @@ export default async function handle(
         linkType: true,
         url: true,
         name: true,
-        slug: true,
         expiresAt: true,
         createdAt: true,
         updatedAt: true,
         teamId: true,
         isArchived: true,
-        domainId: true,
-        domainSlug: true,
         groupId: true,
         permissionGroupId: true,
         dataroom: {
@@ -213,20 +203,13 @@ export default async function handle(
       },
     };
 
-    const showHierarchicalIndex = await resolveDataroomIndexEnabledForViewer({
-      teamId: link.dataroom.teamId,
-      teamPlan: team.plan,
-    });
-
     // Generate the index file using the appropriate generator
     const { data, filename, mimeType } = await generateDataroomIndex(
       linkWithDataroom,
       {
         format,
-        baseUrl: link.domainId
-          ? `${link.domainSlug}/${link.slug}`
-          : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`,
-        showHierarchicalIndex,
+        baseUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`,
+        showHierarchicalIndex: true,
       },
     );
 

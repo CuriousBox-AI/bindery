@@ -3,7 +3,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
-import { exportVisitsTask } from "@/lib/trigger/export-visits";
+import { enqueue } from "@/lib/jobs";
 import { jobStore } from "@/lib/redis-job-store";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -43,17 +43,11 @@ export default async function handler(
             },
           },
         },
-        select: { plan: true },
+        select: { id: true },
       });
 
       if (!team) {
         return res.status(404).json({ error: "Team not found" });
-      }
-
-      if (team.plan === "free") {
-        return res.status(403).json({ 
-          error: "This feature is not available for your plan" 
-        });
       }
 
       // Create export job record
@@ -67,7 +61,8 @@ export default async function handler(
       });
 
       // Trigger the background task
-      const handle = await exportVisitsTask.trigger(
+      const queued = await enqueue(
+        "export-visits",
         {
           type,
           teamId,
@@ -76,19 +71,12 @@ export default async function handler(
           userId,
           exportId: exportJob.id,
         },
-        {
-          idempotencyKey: exportJob.id,
-          tags: [
-            `team_${teamId}`,
-            `user_${userId}`,
-            `export_${exportJob.id}`,
-          ],
-        },
+        { jobId: `export-${exportJob.id}`, attempts: 2 },
       );
 
-      // Update the job with the trigger run ID for cancellation
+      // Remember the queued job so the export can be cancelled
       const updatedJob = await jobStore.updateJob(exportJob.id, {
-        triggerRunId: handle.id,
+        queueJobRef: queued.ref,
       });
 
       return res.status(200).json({

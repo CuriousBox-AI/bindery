@@ -845,10 +845,7 @@ export function SetUnifiedPermissionsModal({
                             };
                             const primary =
                               link.name || `Link #${link.id.slice(-5)}`;
-                            const secondary =
-                              link.domainId && link.slug
-                                ? `${link.domainSlug}/${link.slug}`
-                                : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
+                            const secondary = `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`;
                             return (
                               <PermissionRow
                                 key={link.id}

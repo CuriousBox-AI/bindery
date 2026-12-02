@@ -4,7 +4,6 @@ import CadIcon from "@/components/shared/icons/files/cad";
 import DocsIcon from "@/components/shared/icons/files/docs";
 import ImageFileIcon from "@/components/shared/icons/files/image";
 import MapIcon from "@/components/shared/icons/files/map";
-import NotionIcon from "@/components/shared/icons/files/notion";
 import PdfIcon from "@/components/shared/icons/files/pdf";
 import SheetIcon from "@/components/shared/icons/files/sheet";
 import SlidesIcon from "@/components/shared/icons/files/slides";
@@ -49,8 +48,6 @@ export function fileIcon({
     case "application/vnd.oasis.opendocument.spreadsheet":
     case "sheet":
       return <SheetIcon className={className} isLight={isLight} />;
-    case "notion":
-      return <NotionIcon className={className} />;
     case "link":
       return <LinkIcon className={className} />;
     case "image/vnd.dwg":

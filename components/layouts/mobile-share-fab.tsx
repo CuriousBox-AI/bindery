@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useTeam } from "@/context/team-context";
 import { LinkType } from "@prisma/client";
 import {
   FileTextIcon,
@@ -14,7 +15,6 @@ import {
 } from "lucide-react";
 import useSWR from "swr";
 
-import { useTeam } from "@/context/team-context";
 import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 import { DocumentWithLinksAndLinkCountAndViewCount } from "@/lib/types";
 import { cn, fetcher } from "@/lib/utils";
@@ -127,7 +127,7 @@ export function MobileShareFab({ mode, dataroomId }: MobileShareFabProps) {
         type="button"
         onClick={handlePlusClick}
         aria-label="Create share link"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black text-white shadow-md ring-4 ring-background [-webkit-tap-highlight-color:transparent] touch-manipulation dark:ring-background"
+        className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full bg-black text-white shadow-md ring-4 ring-background [-webkit-tap-highlight-color:transparent] dark:ring-background"
       >
         <Link2Icon className="h-5 w-5" strokeWidth={2.25} />
       </button>

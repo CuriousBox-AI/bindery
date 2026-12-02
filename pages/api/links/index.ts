@@ -1,9 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
 import { LinkAudienceType, Tag } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/lib/utils/background";
 import { getServerSession } from "next-auth/next";
 
 import {
@@ -14,6 +12,7 @@ import {
 import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
+import { internalAppUrl } from "@/lib/utils/internal-app-url";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   decryptEncrpytedPassword,
@@ -23,41 +22,6 @@ import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
 import { authOptions } from "../auth/[...nextauth]";
 
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
-
-export interface DomainObject {
-  id: string;
-  slug: string;
-}
-
-/**
- * Normalize the list of allowed upload folder ids from the incoming payload,
- * deduplicating and dropping falsy entries. An empty array represents
- * "visitor may upload anywhere". An omitted/undefined property is treated as
- * an empty array; any other non-array shape is rejected so the caller can
- * surface a 400 instead of silently dropping malformed input.
- */
-function normalizeUploadFolderIds(linkData: {
-  uploadFolderIds?: unknown;
-}): string[] {
-  if (
-    !Object.prototype.hasOwnProperty.call(linkData, "uploadFolderIds") ||
-    linkData.uploadFolderIds === undefined
-  ) {
-    return [];
-  }
-  if (!Array.isArray(linkData.uploadFolderIds)) {
-    throw new TypeError("uploadFolderIds must be an array.");
-  }
-  const ids: string[] = [];
-  for (const id of linkData.uploadFolderIds) {
-    if (typeof id === "string" && id.length > 0) ids.push(id);
-  }
-  return Array.from(new Set(ids));
-}
 
 export default async function handler(
   req: NextApiRequest,
@@ -126,15 +90,6 @@ export default async function handler(
         }
       }
 
-      // Check if team is paused
-      const teamIsPaused = await isTeamPausedById(teamId);
-      if (teamIsPaused) {
-        return res.status(403).json({
-          error:
-            "Team is currently paused. New link creation is not available.",
-        });
-      }
-
       if (!targetId) {
         return res.status(400).json({
           error: "A target document or data room is required.",
@@ -162,17 +117,11 @@ export default async function handler(
       if (dataroomLink && targetId) {
         const dataroom = await prisma.dataroom.findUnique({
           where: { id: targetId, teamId },
-          select: { isFrozen: true },
+          select: { id: true },
         });
         if (!dataroom) {
           return res.status(400).json({
             error: "Invalid data room.",
-          });
-        }
-        if (dataroom.isFrozen) {
-          return res.status(403).json({
-            error:
-              "This data room is frozen. You cannot create new links for a frozen data room.",
           });
         }
       }
@@ -183,45 +132,7 @@ export default async function handler(
           : null;
       const exat = expiresAt ? new Date(expiresAt) : null;
 
-      let { domain, slug, ...linkData } = linkDomainData;
-
-      // set domain and slug to null if the domain is papermark.com
-      if (domain && domain === "papermark.com") {
-        domain = null;
-        slug = null;
-      }
-
-      let domainObj: DomainObject | null;
-
-      if (domain && slug) {
-        domainObj = await prisma.domain.findUnique({
-          where: {
-            slug: domain,
-            teamId,
-          },
-        });
-
-        if (!domainObj) {
-          return res.status(400).json({
-            error: "Domain not found or not associated with this team.",
-          });
-        }
-
-        const existingLink = await prisma.link.findUnique({
-          where: {
-            domainSlug_slug: {
-              slug: slug,
-              domainSlug: domain,
-            },
-          },
-        });
-
-        if (existingLink) {
-          return res.status(400).json({
-            error: "The link already exists.",
-          });
-        }
-      }
+      const linkData = linkDomainData;
 
       if (linkData.enableAgreement && !linkData.agreementId) {
         return res.status(400).json({
@@ -277,57 +188,6 @@ export default async function handler(
         }
       }
 
-      // Validate upload folder IDs belong to the target dataroom. Without this
-      // check, a tampered payload could persist arbitrary folder cuids
-      // (including ones from other datarooms/teams) into the link.
-      let validatedUploadFolderIds: string[] = [];
-      let validatedUploadFolders: { id: string; name: string; path: string }[] =
-        [];
-      if (linkData.enableUpload) {
-        let normalizedIds: string[];
-        try {
-          normalizedIds = normalizeUploadFolderIds(linkData);
-        } catch (err) {
-          if (err instanceof TypeError) {
-            return res.status(400).json({ error: err.message });
-          }
-          throw err;
-        }
-
-        if (normalizedIds.length > 0) {
-          if (!dataroomLink || !targetId) {
-            return res.status(400).json({
-              error: "Upload folders can only be assigned to dataroom links.",
-            });
-          }
-
-          const validFolders = await prisma.dataroomFolder.findMany({
-            where: {
-              id: { in: normalizedIds },
-              dataroomId: targetId,
-            },
-            select: { id: true, name: true, path: true },
-          });
-          const byId = new Map(validFolders.map((f) => [f.id, f]));
-
-          if (byId.size !== normalizedIds.length) {
-            return res.status(400).json({
-              error:
-                "One or more upload folders do not belong to this data room.",
-            });
-          }
-
-          validatedUploadFolderIds = normalizedIds.filter((id) => byId.has(id));
-          validatedUploadFolders = validatedUploadFolderIds
-            .map((id) => byId.get(id))
-            .filter(
-              (f): f is { id: string; name: string; path: string } => !!f,
-            );
-        }
-      }
-
-      const resolvedBrandId = await resolveOwnedBrandId(teamId, linkData.brandId);
-
       // Fetch the link and its related document from the database
       const updatedLink = await prisma.$transaction(async (tx) => {
         const link = await tx.link.create({
@@ -346,21 +206,16 @@ export default async function handler(
             emailAuthenticated: linkData.emailAuthenticated,
             expiresAt: exat,
             allowDownload: linkData.allowDownload,
-            domainId: domainObj?.id || null,
-            domainSlug: domain || null,
-            slug: slug || null,
             enableIndexFile: enableIndexFile,
             enableNotification: linkData.enableNotification,
             enableFeedback: linkData.enableFeedback,
             enableScreenshotProtection: linkData.enableScreenshotProtection,
-            enableConfidentialView: linkData.enableConfidentialView,
             enableCustomMetatag: linkData.enableCustomMetatag,
             metaTitle: linkData.metaTitle || null,
             metaDescription: linkData.metaDescription || null,
             metaImage: linkData.metaImage || null,
             metaFavicon: linkData.metaFavicon || null,
             welcomeMessage: linkData.welcomeMessage || null,
-            brandId: resolvedBrandId,
             allowList: linkData.allowList,
             denyList: linkData.denyList,
             audienceType: linkData.audienceType,
@@ -387,13 +242,6 @@ export default async function handler(
               enableWatermark: linkData.enableWatermark,
               watermarkConfig: linkData.watermarkConfig,
             }),
-            ...(linkData.enableUpload && {
-              enableUpload: linkData.enableUpload,
-              isFileRequestOnly: linkData.isFileRequestOnly,
-              uploadFolderIds: validatedUploadFolderIds,
-            }),
-            enableAIAgents: linkData.enableAIAgents || false,
-            enableConversation: linkData.enableConversation || false,
             showBanner: linkData.showBanner,
             ...(linkData.customFields && {
               customFields: {
@@ -435,13 +283,6 @@ export default async function handler(
           },
         });
 
-        if (linkData.enableConversation && dataroomLink) {
-          await tx.dataroom.updateMany({
-            where: { id: targetId, teamId },
-            data: { conversationsEnabled: true },
-          });
-        }
-
         let tags: Partial<Tag>[] = [];
         if (linkData.tags?.length) {
           // create tag items
@@ -467,9 +308,6 @@ export default async function handler(
 
       const linkWithView = {
         ...updatedLink,
-        // Echo the resolved folder allow-list so the client can render chips
-        // with the correct folder names without an extra round-trip.
-        uploadFolders: validatedUploadFolders,
         _count: { views: 0 },
         views: [],
       };
@@ -491,7 +329,7 @@ export default async function handler(
 
       // Revalidate the view page to pre-generate it
       await fetch(
-        `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${linkWithView.id}&hasDomain=${linkWithView.domainId ? "true" : "false"}`,
+        `${internalAppUrl()}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&linkId=${linkWithView.id}`,
       );
 
       // Decrypt the password for the new link

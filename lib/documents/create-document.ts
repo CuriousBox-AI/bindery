@@ -6,10 +6,9 @@ export type DocumentData = {
   key: string;
   storageType: DocumentStorageType;
   contentType: string | null; // actual file mime type
-  supportedFileType: string; // papermark types: "pdf", "sheet", "docs", "slides", "map", "zip"
+  supportedFileType: string; // internal types: "pdf", "sheet", "docs", "slides", "map", "zip"
   fileSize: number | undefined; // file size in bytes
   numPages?: number;
-  enableExcelAdvancedMode?: boolean;
 };
 
 export const createDocument = async ({

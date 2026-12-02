@@ -21,12 +21,12 @@ export default function Introduction() {
             Introduction
           </h3>
           <p className="flex flex-row items-center gap-2 text-sm text-muted-foreground">
-            Create an introduction page shown to viewers when they first access your data room. Edit the template below to fit your needs. Changes are saved automatically.
+            Create an introduction page shown to viewers when they first access
+            your data room. Edit the template below to fit your needs. Changes
+            are saved automatically.
             <BadgeTooltip
-              linkText="Learn more"
               content="Add an introduction page to your data room."
               key="introduction"
-              link="https://www.papermark.com/help/article/data-room-introduction-page"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

@@ -6,7 +6,7 @@ import { getServerSession } from "next-auth/next";
 import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { getTotalDataroomDuration } from "@/lib/tinybird";
+import { getTotalDataroomDuration } from "@/lib/analytics-store";
 import { CustomUser } from "@/lib/types";
 
 import { authOptions } from "../../../../auth/[...nextauth]";

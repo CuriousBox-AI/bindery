@@ -2,7 +2,6 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { getServerSession } from "next-auth";
 
-import { revokeUserBoundTeamTokens } from "@/lib/api/auth/restricted-tokens";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -79,7 +78,6 @@ export default async function handle(
             ownerId: null,
           },
         }),
-        revokeUserBoundTeamTokens(userToBeDeleted, teamId),
         // remove any dataroom-scoped assignments for this user in this team
         // (UserDataroom has no FK to UserTeam, so it isn't covered by cascade)
         prisma.userDataroom.deleteMany({

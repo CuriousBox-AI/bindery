@@ -5,19 +5,15 @@ import ErrorPage from "next/error";
 import { Suspense, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { RedactionLauncher } from "@/ee/features/redaction/components/redaction-launcher";
-import { PlanEnum } from "@/ee/stripe/constants";
 
 import { useDocumentLinks } from "@/lib/swr/use-document";
 import { useDocumentOverview } from "@/lib/swr/use-document-overview";
 
-import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import DocumentHeader from "@/components/documents/document-header";
 import { DocumentPreviewButton } from "@/components/documents/document-preview-button";
 // Import placeholder components
 import DocumentStatsPlaceholder from "@/components/documents/document-stats-placeholder";
 import LinkDocumentIndicator from "@/components/documents/link-document-indicator";
-import NotionAccessibilityIndicator from "@/components/documents/notion-accessibility-indicator";
 import VideoStatsPlaceholder from "@/components/documents/video-stats-placeholder";
 import AppLayout from "@/components/layouts/app";
 import LinkSheet from "@/components/links/link-sheet";
@@ -77,8 +73,6 @@ export default function DocumentPage() {
     data: overview,
     document: prismaDocument,
     primaryVersion,
-    limits,
-    team,
     isEmpty,
     loading: overviewLoading,
     error,
@@ -103,31 +97,16 @@ export default function DocumentPage() {
     return <ErrorPage statusCode={400} />;
   }
 
-  const AddLinkButton = () => {
-    if (!limits?.canAddLinks) {
-      return (
-        <UpgradePlanModal
-          clickedPlan={team?.isTrial ? PlanEnum.Business : PlanEnum.Pro}
-          trigger={"limit_add_link"}
-        >
-          <Button className="flex h-8 whitespace-nowrap text-xs lg:h-9 lg:text-sm">
-            Upgrade to Create Link
-          </Button>
-        </UpgradePlanModal>
-      );
-    } else {
-      return (
-        <div className="flex items-center gap-2">
-          <Button
-            className="flex h-8 whitespace-nowrap text-xs lg:h-9 lg:text-sm"
-            onClick={() => setIsLinkSheetOpen(true)}
-          >
-            Create Link
-          </Button>
-        </div>
-      );
-    }
-  };
+  const AddLinkButton = () => (
+    <div className="flex items-center gap-2">
+      <Button
+        className="flex h-8 whitespace-nowrap text-xs lg:h-9 lg:text-sm"
+        onClick={() => setIsLinkSheetOpen(true)}
+      >
+        Create Link
+      </Button>
+    </div>
+  );
 
   // Show loading only for the initial overview load
   if (overviewLoading) {
@@ -164,12 +143,6 @@ export default function DocumentPage() {
           teamId={teamId}
           onBulkImportLinks={() => setIsBulkImportOpen(true)}
           actions={[
-            <NotionAccessibilityIndicator
-              key={"notion-status"}
-              documentId={prismaDocument.id}
-              primaryVersion={primaryVersion}
-              onUrlUpdate={mutateDocument}
-            />,
             <LinkDocumentIndicator
               key={"link-status"}
               documentId={prismaDocument.id}
@@ -180,17 +153,10 @@ export default function DocumentPage() {
               key={"preview"}
               documentId={prismaDocument.id}
               primaryVersion={primaryVersion}
-              advancedExcelEnabled={prismaDocument.advancedExcelEnabled}
               variant="outline"
               size="default"
               showTooltip
               className="h-8 whitespace-nowrap text-xs lg:h-9 lg:text-sm"
-            />,
-            <RedactionLauncher
-              key={"redaction-launcher"}
-              documentId={prismaDocument.id}
-              documentName={prismaDocument.name}
-              documentType={primaryVersion.type}
             />,
             <AddLinkButton key={"create-link"} />,
           ]}
