@@ -56,8 +56,11 @@ docker compose up -d --build
 ```
 
 Open `https://APP_DOMAIN`, sign in with your email, and create your team.
-To stop strangers from signing up, set `ALLOWED_SIGNUP_EMAILS` (for example
-`you@example.com,@yourcompany.com`).
+**Sign up right after deploying:** the first account created owns the
+instance, and after that sign-up is invite-only (invite people from
+Settings → People). To let more addresses sign up without an invite, set
+`ALLOWED_SIGNUP_EMAILS` (for example `you@example.com,@yourcompany.com`), or
+set `OPEN_SIGNUP=true` to allow anyone.
 
 Database migrations run automatically when the app starts. Data lives in
 Docker volumes (`postgres-data`, `seaweedfs-data`, `redis-data`); back up at
