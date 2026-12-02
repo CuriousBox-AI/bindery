@@ -20,7 +20,9 @@ ARG NEXT_PUBLIC_SOURCE_CODE_URL
 ENV NEXT_PUBLIC_BASE_URL=$NEXT_PUBLIC_BASE_URL \
     NEXT_PUBLIC_APP_BASE_HOST=$NEXT_PUBLIC_APP_BASE_HOST \
     NEXT_PUBLIC_SOURCE_CODE_URL=$NEXT_PUBLIC_SOURCE_CODE_URL \
-    NEXT_TELEMETRY_DISABLED=1
+    NEXT_TELEMETRY_DISABLED=1 \
+    # Keep the build within a small server's memory (4 GB + swap).
+    NODE_OPTIONS=--max-old-space-size=2560
 RUN npx prisma generate && npm run build
 
 FROM base AS runtime
